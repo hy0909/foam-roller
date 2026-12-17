@@ -70,7 +70,7 @@ h2{margin:0;font-size:18px;font-weight:600;letter-spacing:-0.01em;line-height:1.
 
 /* 3D 탭: 큰 뷰어 하나 + 동작 목록 */
 .v3{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:28px;padding:20px 0 64px;align-items:start}
-.stage{position:relative;border:1.5px solid var(--ink);border-radius:14px 18px 15px 20px;overflow:hidden;background:var(--paper);aspect-ratio:4/3.4}
+.stage{position:relative;border:1.5px solid var(--ink);border-radius:14px 18px 15px 20px;overflow:hidden;background:#f3f1ec;aspect-ratio:4/3.4}
 .stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 .stage canvas:active{cursor:grabbing}
 .stage-note{position:absolute;left:14px;bottom:10px;font-size:13px;color:var(--mute);pointer-events:none}
@@ -251,238 +251,616 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /* ------------------------------------------------------------------
- * 1) 자세 데이터
- *  - 각도 단위는 도(°). 관절 값은 [x, y, z] 세 축 회전이다. 빈 칸은 0.
- *  - x 회전이 굽힘·폄(앞뒤)이다. 사람이 바라보는 쪽은 +Z.
- *  - root.p: 골반 중심 위치(미터). root.r: 몸 전체 회전(도, 순서 YXZ).
- *      서 있는 자세 r = [0, 90, 0] (얼굴이 +X, 옆모습으로 보임)
- *      반듯이 누운 자세 r = [-90, 90, 0] (얼굴이 위)
- *      엎드린 자세 r = [90, -90, 0] (얼굴이 아래)
- *      옆으로 누운 자세 r = [0, 0, 90]
- *  - roller: 폼롤러 위치 p(미터), 축 방향 axis('x' 몸 길이 방향), 길이 len.
- *  - 값은 시작점이다. 원본 그림과 비교해 맞춰 가며 고친다.
+ * 1) 자세 데이터 (화면에 보이는 방향으로 적는다)
+ *  - 좌표: x 오른쪽, y 위, z 화면 앞쪽(보는 사람 쪽). 각도는 도(°)이고 0이 오른쪽, 90이 위.
+ *  - view: 'R' 오른쪽을 보는 옆모습, 'L' 왼쪽을 보는 옆모습, 'F' 정면(옆으로 눕거나 앉은 자세).
+ *  - 몸통 마디(pel 골반, ab 배, ch 가슴, hd 머리)는 머리 쪽을 가리키는 방향이다.
+ *  - 팔다리(S 위팔, E 아래팔, W 손, H 허벅지, K 종아리, A 발)는 관절에서 끝으로 가는 방향이다.
+ *    숫자 하나는 화면 평면 안의 각도, [x, y, z]는 3D 방향이다. l은 왼쪽, r은 오른쪽.
+ *  - floor: 바닥에 닿는 부위, on: 롤러에 얹히는 부위, roller: 롤러를 둘 곳(at 부위, t 마디 비율).
+ *  - fit: 접촉을 맞출 때 움직여도 되는 값. y는 높이, rot는 몸 전체 기울기,
+ *    마디 이름은 그 마디와 끝쪽 마디를 함께 화면 평면에서 돌린다.
+ *  - 높이와 기울기는 화면을 열 때 계산한다. 가장 낮은 접촉점을 바닥에, 롤러 위 부위를 롤러 윗면에 붙인다.
  * ------------------------------------------------------------------ */
 const POSES = [
-  { no:'01', root:{p:[0,0.52,0], r:[0,90,0]}, roller:{p:[-0.2,0.075,0], axis:'x', len:0.33},
-    j:{ lH:[-85,0,0], lK:[80,0,0], rH:[18,0,0], rK:[0,0,0] } },
-  { no:'02', root:{p:[-0.25,0.2,0], r:[0,90,0]}, roller:{p:[0.45,0.075,0], axis:'x', len:0.33},
-    j:{ sp:[-10,0,0], lS:[25,0,0], rS:[25,0,0], lE:[-5,0,0], rE:[-5,0,0], lH:[-88,0,0], rH:[-88,0,0] } },
-  { no:'03', root:{p:[0,0.45,0], r:[0,90,0]}, roller:{p:[-0.6,0.075,0], axis:'x', len:0.33},
-    j:{ sp:[80,0,0], lS:[-80,0,0], rS:[-80,0,0], lH:[5,0,0], rH:[-40,0,0], rK:[0,0,0] } },
-  { no:'04', root:{p:[0,0.15,0], r:[0,0,90]}, roller:{p:[0,0.075,0.1], axis:'x', len:0.33},
-    j:{ lH:[0,0,0], rH:[0,0,0] } },
-  { no:'05', root:{p:[0,0.12,0], r:[90,-90,0]}, roller:{p:[-0.2,0.075,0], axis:'x', len:0.33},
-    j:{ lS:[-70,0,0], rS:[-70,0,0], lE:[-20,0,0], rE:[-20,0,0] } },
-  { no:'06', root:{p:[0.1,0.2,0], r:[90,-90,0]}, roller:{p:[0.05,0.075,0], axis:'x', len:0.6},
-    j:{ sp:[-30,0,0], lS:[-40,0,0], rS:[-40,0,0] } },
-  { no:'07', root:{p:[0,0.2,0], r:[0,90,0]}, roller:{p:[0.4,0.075,0], axis:'x', len:0.33},
-    j:{ lH:[-90,0,0], lK:[90,0,0], rH:[-90,0,0], rK:[90,0,0], rS:[-170,0,0], lS:[-30,0,0] } },
-  { no:'08', root:{p:[0,0.27,0], r:[-90,90,0]}, roller:{p:[0,0.075,0], axis:'x', len:0.6},
-    j:{ lS:[-170,0,0], rS:[-170,0,0] } },
-  { no:'09', root:{p:[0,0.27,0], r:[-90,90,0]}, roller:{p:[0,0.075,0], axis:'x', len:0.6},
-    j:{ lH:[-90,0,0], rH:[-90,0,0] } },
-  { no:'10', root:{p:[0,0.12,0], r:[-90,90,0]}, roller:{p:[0.45,0.075,0.1], axis:'x', len:0.33},
-    j:{ lH:[-60,0,0], lK:[90,0,0] } },
-  { no:'11', root:{p:[0,0.5,0], r:[0,90,0]}, roller:{p:[0.5,0.075,0], axis:'z', len:0.33},
-    j:{ sp:[40,0,0], lS:[-90,0,0], rS:[-90,0,0], lH:[-90,0,0], lK:[90,0,0], rH:[-90,0,0], rK:[90,0,0] } },
-  { no:'12', root:{p:[-0.15,0.27,0], r:[-90,90,0]}, roller:{p:[-0.15,0.075,0], axis:'x', len:0.6},
-    j:{ lH:[-60,0,0], lK:[70,0,0], rH:[30,0,0], rK:[20,0,0] } },
-  { no:'13', root:{p:[0.1,0.27,0], r:[-90,90,0]}, roller:{p:[0.1,0.075,0], axis:'x', len:0.6},
-    j:{ lS:[-160,0,0], rS:[-160,0,0], lH:[-60,0,0], lK:[60,0,0], rH:[-60,0,0], rK:[60,0,0] } },
-  { no:'14', root:{p:[0.15,0.3,0], r:[-90,90,0]}, roller:{p:[-0.35,0.075,0], axis:'x', len:0.33},
-    j:{ lH:[-40,0,0], lK:[40,0,0], rH:[-40,0,0], rK:[40,0,0], lS:[-30,0,0], rS:[-30,0,0] } },
-  { no:'15', root:{p:[0,0.15,0], r:[0,0,90]}, roller:{p:[0.05,0.2,0.2], axis:'x', len:0.33},
-    j:{ rS:[-90,0,0], rE:[0,0,0], lS:[0,0,0] } }
+  { no:'01', view:'L',
+    pel:88, ab:84, ch:84, hd:{u:72},
+    rH:186, rK:-96, rA:{t:181, u:[0,1,0]},
+    lH:-42, lK:-8, lA:-38,
+    lS:[0.45,-0.75,0.5], lE:[-0.55,-0.45,-0.7], rS:[0.45,-0.75,-0.5], rE:[-0.55,-0.45,0.7],
+    floor:['rA','lA'], on:['lK'], roller:{at:'lK', t:0.72, axis:'z', len:0.42},
+    fit:['y','lH','lK','lA','rot'] },
+  { no:'02', view:'R',
+    pel:98, ab:96, ch:94, hd:{u:82},
+    lH:2, lK:0, rH:2, rK:0, lA:{t:70}, rA:{t:70},
+    lS:[-0.3,-0.95,-0.15], lE:[-0.3,-0.95,-0.12], lW:{d:180, p:[0,-1,0]},
+    rS:[-0.3,-0.95,0.15], rE:[-0.3,-0.95,0.12], rW:{d:180, p:[0,-1,0]},
+    floor:['pelvis','lW','rW'], on:['lK','rK'], roller:{at:'lK', t:0.45, axis:'z', len:0.42, z:0},
+    fit:['y','lH+rH','lS+rS','rot'] },
+  { no:'03', view:'R',
+    pel:2, ab:-3, ch:-8, hd:{u:-40},
+    lS:-90, lE:-90, lW:{d:0, p:[0,-1,0]}, rS:-90, rE:-90, rW:{d:0, p:[0,-1,0]},
+    lH:-86, lK:170, lA:{t:160}, rH:-86, rK:170, rA:{t:160},
+    floor:['lW','rW'], on:['lK','rK'], roller:{at:'lK', t:0.12, axis:'z', len:0.42, z:0},
+    fit:['y','ab','lH+rH'] },
+  { no:'04', view:'F',
+    pel:150, ab:140, ch:132, hd:{u:112},
+    rS:-112, rE:-112, rW:{d:180, p:[0,-1,0]},
+    lS:[0.75,0.45,0.35], lE:[-0.25,-0.95,0.1], lW:-100,
+    lH:-10, lK:-10, rH:-14, rK:-14,
+    floor:['rW','rA','lA'], on:['rH'], roller:{at:'rH', t:0.18, axis:'z', len:0.42},
+    fit:['y','rot','rS','lH'] },
+  { no:'05', view:'R',
+    pel:18, ab:19, ch:20, hd:{u:4},
+    lS:-95, lE:-95, lW:{d:0, p:[0,-1,0]}, rS:-95, rE:-95, rW:{d:0, p:[0,-1,0]},
+    lH:202, lK:202, rH:202, rK:202, lA:{t:-95}, rA:{t:-95},
+    floor:['lW','rW','lA','rA'], on:['lH','rH'], roller:{at:'lH', t:0.92, axis:'z', len:0.42, z:0},
+    fit:['y','rot','lH+rH','ab'] },
+  { no:'06', view:'R',
+    pel:4, ab:26, ch:42, hd:{u:106},
+    lS:-18, lE:-18, lW:{d:-5, p:[0,-1,0]}, rS:-18, rE:-18, rW:{d:-5, p:[0,-1,0]},
+    lH:180, lK:180, rH:180, rK:180, lA:{t:180, u:[0,-1,0]}, rA:{t:180, u:[0,-1,0]},
+    floor:['pelvis','lK','rK'], on:['lW','rW'], roller:{at:'lW', t:0.35, axis:'z', len:0.5, z:0},
+    fit:['y','rot','ab','lS+rS'] },
+  { no:'07', view:'F',
+    pel:90, ab:80, ch:64, hd:{u:52},
+    rS:104, rE:16, rW:6, lS:-38, lE:-34, lW:{d:-30, p:[0,-1,0]},
+    lH:[0.72,-0.12,0.68], lK:[-0.96,-0.08,0.15], rH:[-0.72,-0.12,0.68], rK:[0.96,-0.08,0.28],
+    lA:{t:[-0.2,0,1]}, rA:{t:[0.2,0,1]},
+    floor:['pelvis','lK','rK'], on:['lW'], roller:{at:'lW', t:0.5, axis:[-0.5,0,0.85], len:0.42},
+    fit:['y','lS','lH+rH'] },
+  { no:'08', view:'R',
+    pel:180, ab:180, ch:178, hd:{u:176},
+    lS:[-0.97,0.12,-0.2], lE:[-0.98,0.05,-0.15], rS:[-0.97,0.12,0.2], rE:[-0.98,0.05,0.15],
+    lH:52, lK:-62, rH:52, rK:-62, lA:{t:0, u:[0,1,0]}, rA:{t:0, u:[0,1,0]},
+    floor:['lA','rA'], on:['sp2','chest'], roller:{at:'sp2', t:0.3, axis:'x', len:0.9},
+    fit:['y','rot','lH+rH'] },
+  { no:'09', view:'R',
+    pel:180, ab:180, ch:178, hd:{u:172},
+    lS:[0.2,-0.6,-0.75], lE:[0.95,-0.1,-0.1], lW:{d:0, p:[0,-1,0]},
+    rS:[0.2,-0.6,0.75], rE:[0.95,-0.1,0.1], rW:{d:0, p:[0,-1,0]},
+    lH:84, lK:6, rH:76, rK:-4, lA:{t:70}, rA:{t:62},
+    floor:['lW','rW'], on:['sp2','chest'], roller:{at:'sp2', t:0.3, axis:'x', len:0.9},
+    fit:['y','rot','lS+rS'] },
+  { no:'10', view:'L',
+    pel:142, ab:140, ch:138, hd:{u:150},
+    lW:{d:180, p:[0,-1,0]}, rW:{d:180, p:[0,-1,0]},
+    lS:-95, lE:-95, rS:-95, rE:-95,
+    lH:-7, lK:-7, rH:-4, rK:-10, lA:{t:-40}, rA:{t:-44},
+    floor:['lW','rW'], on:['lK'], roller:{at:'lK', t:0.5, axis:'z', len:0.42},
+    fit:['y','lH+rH','lS+rS','rot'] },
+  { no:'11', view:'L',
+    pel:192, ab:196, ch:200, hd:{u:212},
+    lS:205, lE:200, lW:{d:186, p:[0,-1,0]}, rS:205, rE:200, rW:{d:186, p:[0,-1,0]},
+    lH:-122, lK:0, rH:-122, rK:0, lA:{t:0, u:[0,-1,0]}, rA:{t:0, u:[0,-1,0]},
+    floor:['lK','rK'], on:['lW','rW'], roller:{at:'lW', t:0.4, axis:'z', len:0.5, z:0},
+    fit:['y','rot','lH+rH','lS+rS'] },
+  { no:'12', view:'R',
+    pel:188, ab:194, ch:190, hd:{u:164},
+    lS:[-0.35,0.25,-0.9], lE:[-0.35,0.05,0.93], rS:[-0.35,0.25,0.9], rE:[-0.35,0.05,-0.93],
+    lH:76, lK:12, rH:28, rK:28, lA:{t:40}, rA:{t:20},
+    floor:['chest'], on:['pelvis'], roller:{at:'pelvis', t:0, axis:'z', len:0.42, z:0},
+    fit:['y','rot','ab','ch'] },
+  { no:'13', view:'R',
+    pel:162, ab:170, ch:182, hd:{u:206},
+    lS:[-0.3,0.3,-0.9], lE:[-0.3,0.1,0.95], rS:[-0.3,0.3,0.9], rE:[-0.3,0.1,-0.95],
+    lH:44, lK:-62, rH:44, rK:-62, lA:{t:0, u:[0,1,0]}, rA:{t:0, u:[0,1,0]},
+    floor:['pelvis','lA','rA'], on:['chest'], roller:{at:'chest', t:0.3, axis:'z', len:0.42, z:0},
+    fit:['y','rot','lH+rH'] },
+  { no:'14', view:'R',
+    pel:196, ab:194, ch:188, hd:{u:178},
+    lS:[0.9,-0.3,-0.3], lE:[0.97,-0.15,-0.1], lW:{d:0, p:[0,-1,0]},
+    rS:[0.9,-0.3,0.3], rE:[0.97,-0.15,0.1], rW:{d:0, p:[0,-1,0]},
+    lH:12, lK:-86, rH:12, rK:-86, lA:{t:0, u:[0,1,0]}, rA:{t:0, u:[0,1,0]},
+    floor:['lA','rA','lW','rW'], on:['chest'], roller:{at:'chest', t:0.85, axis:'z', len:0.42, z:0},
+    fit:['y','rot','lH+rH','lS+rS'] },
+  { no:'15', view:'F',
+    pel:166, ab:174, ch:180, hd:{u:210},
+    rS:178, rE:182, rW:{d:182, p:[0,-1,0]},
+    lS:[0.1,-0.75,0.65], lE:[0.2,-0.95,0.25], lW:{d:[0.4,0,1], p:[0,-1,0]},
+    lH:[0.85,0.05,0.52], lK:[0.15,-0.3,-0.94], rH:[0.88,0,0.47], rK:[0.2,-0.25,-0.95],
+    floor:['pelvis','rK','lW'], on:['rS'], roller:{at:'rS', t:0.55, axis:'z', len:0.42},
+    fit:['y','rot','lS','lH+rH','ab'] }
 ];
 
 /* ------------------------------------------------------------------
- * 2) 인체 뼈대 (계층 구조)
- *  골반 > 척추 > 목 > 머리, 어깨 > 팔꿈치 > 손목, 엉덩이 > 무릎 > 발목
- *  겉은 원기둥과 구를 이어 붙인 매끈한 형태다.
+ * 2) 인체: 뼈대 + 스킨드 메시
+ *  골반 > 척추1 > 척추2 > 가슴 > 목 > 머리, 가슴 > 어깨 > 팔꿈치 > 손목, 골반 > 엉덩이 > 무릎 > 발목
+ *  몸통·팔·다리·목은 고리를 이어 만든 한 덩어리 관이고, 관절 근처 고리는 두 뼈에 나눠 붙어 매끈하게 굽는다.
  * ------------------------------------------------------------------ */
-const C = {
-  // 매트 파스텔 팔레트: 피치 피부, 세이지 탑, 더스티 블루 레깅스, 모카 머리, 버터 옐로 롤러
-  skin:0xf3d3c1, hair:0x8a7068, top:0xc9d8c4, legging:0x9fb2c6, roller:0xfff4b9, line:0x141414
-};
-// 반사 없는 매트 재질: 거칠기 높고 금속성 0, 클리어코트·스페큘러 없음
-const mat = (c, rough=0.92) => new THREE.MeshStandardMaterial({ color:c, roughness:rough, metalness:0 });
+const DEG = Math.PI/180;
+const C = { skin:0xf4cfbb, hair:0x7b5f57, top:0xb8cfb4, legging:0x8fa4c0, roller:0xfbe9a6, floor:0xeef0ee };
+const ROLLER_R = 0.075;
 
-function tube(parent, r0, r1, len, m) {       // 관절 위치에서 아래로 뻗는 가지
-  const g = new THREE.Group(); parent.add(g);
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, len, 24), m);
-  body.position.y = -len/2; body.castShadow = true; g.add(body);
-  const a = new THREE.Mesh(new THREE.SphereGeometry(r0, 24, 16), m); a.castShadow = true; g.add(a);
-  const b = new THREE.Mesh(new THREE.SphereGeometry(r1, 24, 16), m); b.position.y = -len; b.castShadow = true; g.add(b);
+const BONES = [
+  // 이름, 부모, 위치(부모 기준, 선 자세)
+  ['pelvis', null, [0,0,0]],
+  ['sp1','pelvis',[0,0.08,0]], ['sp2','sp1',[0,0.12,0]], ['chest','sp2',[0,0.12,0]],
+  ['neck','chest',[0,0.16,0]], ['head','neck',[0,0.08,0]],
+  ['lS','chest',[0.165,0.115,0]], ['lE','lS',[0,-0.27,0]], ['lW','lE',[0,-0.24,0]],
+  ['rS','chest',[-0.165,0.115,0]], ['rE','rS',[0,-0.27,0]], ['rW','rE',[0,-0.24,0]],
+  ['lH','pelvis',[0.088,-0.03,0]], ['lK','lH',[0,-0.42,0]], ['lA','lK',[0,-0.41,0]],
+  ['rH','pelvis',[-0.088,-0.03,0]], ['rK','rH',[0,-0.42,0]], ['rA','rK',[0,-0.41,0]]
+];
+const SEG_END = { lW:[0,-0.08,0], rW:[0,-0.08,0], lA:[0,-0.03,0.12], rA:[0,-0.03,0.12], head:[0,0.1,0] };
+
+function buildSkeleton() {
+  const bones = {}, list = [];
+  BONES.forEach(([n, p, pos]) => {
+    const b = new THREE.Bone(); b.name = n; b.position.set(...pos);
+    bones[n] = b; list.push(b);
+    if (p) bones[p].add(b);
+  });
+  return { bones, list, index: Object.fromEntries(list.map((b, i) => [b.name, i])) };
+}
+function restWorld(name) { // 선 자세에서 뼈 위치(골반 기준)
+  const v = new THREE.Vector3(); let n = name;
+  while (n) { const row = BONES.find(r => r[0] === n); v.add(new THREE.Vector3(...row[2])); n = row[1]; }
+  return v;
+}
+
+/* 고리 목록으로 관을 만든다. rings: 위에서 아래 순서 {y, rx, f(앞 깊이), b(뒤 깊이), c(색)}
+ * 반지름 0인 고리는 끝을 닫는 점이 된다. w(y)는 [[뼈 번호, 가중치], ...]를 돌려준다. */
+function tube(rings, seg, origin, w, idx) {
+  const pos = [], col = [], si = [], sw = [], index = [], ringStart = [], tag = [];
+  const color = new THREE.Color();
+  rings.forEach(r => {
+    const start = pos.length/3; ringStart.push(start);
+    color.set(r.c);
+    const n = r.rx === 0 ? 1 : seg;
+    const ws = w(r.y);
+    for (let k=0;k<n;k++) {
+      const a = 2*Math.PI*k/seg, s = Math.sin(a);
+      const x = r.rx*Math.cos(a), z = s >= 0 ? (r.f ?? r.rx)*s : (r.b ?? r.f ?? r.rx)*s;
+      pos.push(origin.x + x, origin.y + r.y, origin.z + z + (r.z0||0));
+      col.push(color.r, color.g, color.b);
+      const ids = [0,0,0,0], wt = [0,0,0,0];
+      ws.slice(0,4).forEach(([b, v], j) => { ids[j] = idx[b]; wt[j] = v; });
+      si.push(...ids); sw.push(...wt);
+      tag.push(ws.reduce((m, e) => e[1] > m[1] ? e : m)[0]);
+    }
+  });
+  for (let i=0;i<rings.length-1;i++) {
+    const a0 = ringStart[i], b0 = ringStart[i+1];
+    const na = rings[i].rx === 0 ? 1 : seg, nb = rings[i+1].rx === 0 ? 1 : seg;
+    for (let k=0;k<seg;k++) {
+      const k1 = (k+1)%seg;
+      const A = a0 + (na===1?0:k), B = a0 + (na===1?0:k1), Cc = b0 + (nb===1?0:k), D = b0 + (nb===1?0:k1);
+      if (na !== 1) index.push(A, B, Cc);
+      if (nb !== 1) index.push(B, D, Cc);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  // 같은 높이에 겹친 두 고리(색 경계)는 법선을 평균해 이음새 음영을 없앤다
+  const nrm = g.attributes.normal;
+  for (let i=0;i<rings.length-1;i++) {
+    if (Math.abs(rings[i].y - rings[i+1].y) > 1e-6 || rings[i].rx === 0) continue;
+    for (let k=0;k<seg;k++) {
+      const p = ringStart[i]+k, q = ringStart[i+1]+k;
+      const v = new THREE.Vector3().fromBufferAttribute(nrm, p).add(new THREE.Vector3().fromBufferAttribute(nrm, q)).normalize();
+      nrm.setXYZ(p, v.x, v.y, v.z); nrm.setXYZ(q, v.x, v.y, v.z);
+    }
+  }
+  g.userData.tag = tag;
   return g;
 }
-function joint(parent, x, y, z) {
-  const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g;
-}
-function buildRig() {
-  const skin = mat(C.skin), hair = mat(C.hair), top = mat(C.top), leg = mat(C.legging);
-  const root = new THREE.Group(); root.rotation.order = 'YXZ';
-
-  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), leg);
-  pelvis.scale.set(0.17, 0.12, 0.13); pelvis.castShadow = true; root.add(pelvis);
-
-  // 척추 (허리 마디 하나, 가슴 마디 하나)
-  const spine = joint(root, 0, 0.04, 0);
-  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.16, 32), leg);
-  waist.position.y = 0.08; waist.castShadow = true; spine.add(waist);
-  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.26, 32), top);
-  chest.position.y = 0.29; chest.scale.z = 0.85; chest.castShadow = true; spine.add(chest);
-  const bust = new THREE.Mesh(new THREE.SphereGeometry(0.075, 24, 16), top);
-  bust.position.set(0, 0.33, 0.1); bust.scale.set(1, 0.8, 0.8); bust.castShadow = true; spine.add(bust);
-  const bust2 = bust.clone(); bust2.position.x = -bust.position.x; spine.add(bust2);
-
-  // 목, 머리
-  const neck = joint(spine, 0, 0.42, 0);
-  const nk = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.12, 20), skin);
-  nk.position.y = 0.06; nk.castShadow = true; neck.add(nk);
-  const head = joint(neck, 0, 0.13, 0);
-  const face = new THREE.Mesh(new THREE.SphereGeometry(0.105, 32, 24), skin);
-  face.scale.set(0.92, 1.1, 1.0); face.position.set(0, 0.09, 0.01); face.castShadow = true; head.add(face);
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.115, 32, 24), hair);
-  hairCap.scale.set(1.0, 0.92, 1.02); hairCap.position.set(0, 0.11, -0.012); hairCap.castShadow = true; head.add(hairCap);
-  const bun = new THREE.Mesh(new THREE.SphereGeometry(0.055, 24, 16), hair);
-  bun.position.set(0, 0.2, -0.07); bun.castShadow = true; head.add(bun);
-  // 얼굴 최소 표현: 콧등 점은 생략, 턱 라인은 모양으로 처리
-
-  // 팔 (어깨 > 팔꿈치 > 손목)
-  const arm = (side) => {
-    const s = side;
-    const sh = joint(spine, 0.185*s, 0.36, 0);
-    tube(sh, 0.05, 0.04, 0.28, skin);
-    const el = joint(sh, 0, -0.28, 0);
-    tube(el, 0.042, 0.032, 0.24, skin);
-    const wr = joint(el, 0, -0.24, 0);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.04, 20, 14), skin);
-    hand.scale.set(0.8, 1.6, 0.6); hand.position.y = -0.06; hand.castShadow = true; wr.add(hand);
-    return { sh, el, wr };
+// y 위치별 두 뼈 사이 가중치: stops = [[y, 뼈이름], ...] 위에서 아래 순서
+function blend(stops) {
+  return (y) => {
+    if (y >= stops[0][0]) return [[stops[0][1], 1]];
+    for (let i=0;i<stops.length-1;i++) {
+      const [y0, b0] = stops[i], [y1, b1] = stops[i+1];
+      if (y <= y0 && y >= y1) {
+        if (b0 === b1) return [[b0, 1]];
+        let t = (y0 - y)/(y0 - y1); t = t*t*(3-2*t);
+        return [[b0, 1-t], [b1, t]];
+      }
+    }
+    return [[stops[stops.length-1][1], 1]];
   };
-  const L = arm(1), R = arm(-1);
+}
 
-  // 다리 (엉덩이 > 무릎 > 발목), 레깅스 색
-  const leg_ = (side) => {
-    const hp = joint(root, 0.1*side, -0.04, 0);
-    tube(hp, 0.085, 0.058, 0.42, leg);
-    const kn = joint(hp, 0, -0.42, 0);
-    tube(kn, 0.056, 0.04, 0.40, leg);
-    const an = joint(kn, 0, -0.40, 0);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.06, 0.24), skin);
-    foot.position.set(0, -0.03, 0.07); foot.castShadow = true; an.add(foot);
-    return { hp, kn, an };
+function buildBody() {
+  const sk = buildSkeleton();
+  const idx = sk.index;
+  const top = new THREE.Group();
+  top.add(sk.bones.pelvis);
+  const skinMat = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:0.88, metalness:0 });
+  const meshes = [];
+  const skeleton = new THREE.Skeleton(sk.list);
+  const add = (geo) => {
+    const m = new THREE.SkinnedMesh(geo, skinMat);
+    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+    top.add(m); meshes.push(m); return m;
   };
-  const LL = leg_(1), RL = leg_(-1);
+  const S = C.skin, T = C.top, L = C.legging;
 
-  return { root, spine, neck, head,
-    lS:L.sh, lE:L.el, lW:L.wr, rS:R.sh, rE:R.el, rW:R.wr,
-    lH:LL.hp, lK:LL.kn, lA:LL.an, rH:RL.hp, rK:RL.kn, rA:RL.an };
-}
+  // 몸통: 레깅스(하이웨이스트) > 배 살짝 > 크롭 탑 > 목 아래
+  const torsoRings = [
+    {y:0.522, rx:0}, {y:0.514, rx:0.04, c:S}, {y:0.502, rx:0.072, f:0.052, b:0.052, c:S},
+    {y:0.486, rx:0.112, f:0.066, b:0.064, c:S}, {y:0.47, rx:0.142, f:0.076, b:0.073, c:S},
+    {y:0.47, rx:0.142, f:0.076, b:0.073, c:T}, {y:0.44, rx:0.162, f:0.09, b:0.084, c:T}, {y:0.39, rx:0.162, f:0.108, b:0.088, c:T},
+    {y:0.335, rx:0.152, f:0.118, b:0.09, c:T}, {y:0.28, rx:0.14, f:0.1, b:0.088, c:T},
+    {y:0.245, rx:0.132, f:0.09, b:0.085, c:T}, {y:0.245, rx:0.132, f:0.09, b:0.085, c:S},
+    {y:0.2, rx:0.124, f:0.082, b:0.08, c:S}, {y:0.155, rx:0.128, f:0.084, b:0.082, c:S},
+    {y:0.155, rx:0.128, f:0.084, b:0.082, c:L},
+    {y:0.1, rx:0.145, f:0.09, b:0.094, c:L}, {y:0.03, rx:0.163, f:0.095, b:0.112, c:L},
+    {y:-0.04, rx:0.168, f:0.095, b:0.12, c:L}, {y:-0.095, rx:0.15, f:0.085, b:0.108, c:L},
+    {y:-0.13, rx:0.1, f:0.06, b:0.07, c:L}, {y:-0.15, rx:0}
+  ];
+  add(tube(torsoRings, 28, new THREE.Vector3(), blend([
+    [0.5,'neck'],[0.45,'chest'],[0.36,'chest'],[0.27,'sp2'],[0.2,'sp2'],[0.12,'sp1'],[0.06,'sp1'],[0.0,'pelvis']
+  ]), idx));
 
-// 자세 적용: 현재 각도를 목표 각도로 부드럽게 옮긴다
-const DEG = Math.PI/180;
-const JOINT_KEYS = ['spine','neck','head','lS','rS','lE','rE','lH','rH','lK','rK','lA','rA'];
-function rigMap(rig) {
-  return { spine:rig.spine, neck:rig.neck, head:rig.head, lS:rig.lS, rS:rig.rS, lE:rig.lE, rE:rig.rE,
-    lH:rig.lH, rH:rig.rH, lK:rig.lK, rK:rig.rK, lA:rig.lA, rA:rig.rA };
-}
-// 데이터에서 짧게 쓴 이름(sp)을 뼈대 이름(spine)으로 바꾼다
-function alias(k) { return k === 'sp' ? 'spine' : k; }
-function poseTargets(p) {
-  const t = {};
-  JOINT_KEYS.forEach(k => { t[k] = [0,0,0]; });
-  Object.entries(p.j).forEach(([k, v]) => { t[alias(k)] = [v[0]||0, v[1]||0, v[2]||0]; });
-  // 팔꿈치·무릎은 한쪽 방향으로만 굽는다(값 그대로 사용)
-  return t;
-}
-function applyCurrent(rig, cur) {
-  const map = rigMap(rig);
-  Object.keys(cur.j).forEach(k => {
-    if (!map[k]) return;
-    map[k].rotation.set(cur.j[k][0]*DEG, cur.j[k][1]*DEG, cur.j[k][2]*DEG);
-  });
-  rig.root.position.set(...cur.rootP);
-  rig.root.rotation.set(cur.rootR[0]*DEG, cur.rootR[1]*DEG, cur.rootR[2]*DEG);
-}
-function makeCurrent(p) {
-  const j = {};
-  JOINT_KEYS.forEach(k => { j[k] = [0,0,0]; });
-  Object.entries(p.j).forEach(([k, v]) => { j[alias(k)] = [v[0]||0, v[1]||0, v[2]||0]; });
-  return { j, rootP: p.root.p.slice(), rootR: p.root.r.slice() };
-}
-function lerpCur(cur, tgt) {
-  const k = 0.12;
-  const pt = tgt.j;
-  Object.keys(pt).forEach(key => {
-    for (let i=0;i<3;i++) cur.j[key][i] += (pt[key][i]-cur.j[key][i])*k;
-  });
-  for (let i=0;i<3;i++) {
-    cur.rootP[i] += (tgt.rootP[i]-cur.rootP[i])*k;
-    cur.rootR[i] += (tgt.rootR[i]-cur.rootR[i])*k;
+  // 목
+  const neckO = restWorld('neck');
+  add(tube([
+    {y:0.17, rx:0}, {y:0.16, rx:0.035, c:S}, {y:0.1, rx:0.046, c:S}, {y:0.0, rx:0.05, c:S},
+    {y:-0.06, rx:0.06, c:S}, {y:-0.08, rx:0}
+  ], 20, neckO, blend([[0.1,'head'],[0.03,'neck'],[-0.03,'chest']]), idx));
+
+  // 팔: 어깨 둥근 끝 > 위팔 > 팔꿈치 > 아래팔 > 손목
+  for (const s of ['l','r']) {
+    const o = restWorld(s+'S');
+    add(tube([
+      {y:0.042, rx:0}, {y:0.034, rx:0.028, c:S}, {y:0.012, rx:0.044, c:S}, {y:-0.03, rx:0.049, c:S},
+      {y:-0.12, rx:0.046, c:S}, {y:-0.21, rx:0.04, c:S}, {y:-0.27, rx:0.036, c:S},
+      {y:-0.33, rx:0.037, c:S}, {y:-0.42, rx:0.031, c:S}, {y:-0.49, rx:0.026, c:S},
+      {y:-0.515, rx:0.022, c:S}, {y:-0.53, rx:0}
+    ], 18, o, blend([[0.02,'chest'],[-0.04,s+'S'],[-0.22,s+'S'],[-0.32,s+'E'],[-0.47,s+'E'],[-0.51,s+'W']]), idx));
   }
+  // 다리: 허벅지 볼륨 > 무릎 > 종아리 > 발목까지 레깅스
+  for (const s of ['l','r']) {
+    const o = restWorld(s+'H');
+    add(tube([
+      {y:0.08, rx:0}, {y:0.065, rx:0.06, c:L}, {y:0.02, rx:0.095, c:L}, {y:-0.06, rx:0.1, c:L},
+      {y:-0.16, rx:0.092, c:L}, {y:-0.28, rx:0.078, c:L}, {y:-0.38, rx:0.062, c:L},
+      {y:-0.43, rx:0.058, c:L}, {y:-0.5, rx:0.06, c:L}, {y:-0.58, rx:0.057, c:L},
+      {y:-0.68, rx:0.045, c:L}, {y:-0.77, rx:0.036, c:L}, {y:-0.79, rx:0.035, c:L},
+      {y:-0.79, rx:0.035, c:S}, {y:-0.83, rx:0.034, c:S}, {y:-0.855, rx:0.025, c:S}, {y:-0.865, rx:0}
+    ], 22, o, blend([[0.06,'pelvis'],[-0.06,s+'H'],[-0.34,s+'H'],[-0.47,s+'K'],[-0.8,s+'K'],[-0.84,s+'A']]), idx));
+  }
+  top.updateMatrixWorld(true);
+  skeleton.calculateInverses();
+  meshes.forEach(m => m.bind(skeleton, m.matrixWorld));
+
+  // 단단한 부위: 머리, 머리카락(번), 손, 발
+  const solid = (c) => new THREE.MeshStandardMaterial({ color:c, roughness:0.9, metalness:0 });
+  const ms = { skin:solid(S), hair:solid(C.hair) };
+  const ell = (bone, mat, r, p, rot) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), mat);
+    m.scale.set(...r); m.position.set(...p); if (rot) m.rotation.set(...rot);
+    m.castShadow = true; m.receiveShadow = true;
+    sk.bones[bone].add(m); return m;
+  };
+  ell('head', ms.skin, [0.088,0.108,0.098], [0,0.1,0.012]);
+  ell('head', ms.hair, [0.095,0.1,0.098], [0,0.118,-0.016]);
+  ell('head', ms.hair, [0.09,0.06,0.07], [0,0.16,-0.035]);
+  ell('head', ms.hair, [0.05,0.05,0.05], [0,0.215,-0.075]);
+  for (const s of ['l','r']) {
+    ell(s+'W', ms.skin, [0.03,0.054,0.017], [0,-0.046,0]);
+    ell(s+'A', ms.skin, [0.034,0.028,0.085], [0,-0.038,0.05], [-0.06,0,0]);
+    ell(s+'A', ms.skin, [0.032,0.032,0.036], [0,-0.032,-0.002]);
+  }
+
+  // 접촉 계산용 표본 점
+  const samples = [];
+  meshes.forEach(m => {
+    const tag = m.geometry.userData.tag, n = tag.length;
+    for (let i=0;i<n;i+=2) samples.push({ mesh:m, i, bone:tag[i] });
+  });
+  const rigid = [];
+  top.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) rigid.push(o); });
+  rigid.forEach(m => {
+    const p = m.geometry.attributes.position;
+    for (let i=0;i<p.count;i+=7) samples.push({ rigid:m, i, bone:m.parent.name });
+  });
+  return { top, bones:sk.bones, skeleton, meshes, samples };
 }
 
 /* ------------------------------------------------------------------
- * 3) 장면 · 롤러 · 조명 · 렌더 루프 (보일 때만 그린다)
+ * 3) 자세 데이터 → 뼈 회전
  * ------------------------------------------------------------------ */
-let renderer, scene, camera, controls, rig, roller, currentPose, targetPose, raf = 0, idx = 0, ready = false;
+const vec = (a) => typeof a === 'number' ? new THREE.Vector3(Math.cos(a*DEG), Math.sin(a*DEG), 0) : new THREE.Vector3(...a).normalize();
+const Z = new THREE.Vector3(0,0,1);
+const rotZ = (v, deg) => deg ? v.clone().applyAxisAngle(Z, deg*DEG) : v.clone();
+function frameQuat(u, f) {
+  const y = u.clone().normalize();
+  const z = f.clone().sub(y.clone().multiplyScalar(f.dot(y)));
+  if (z.lengthSq() < 1e-6) z.set(0,0,1).sub(y.clone().multiplyScalar(y.z));
+  z.normalize();
+  const x = new THREE.Vector3().crossVectors(y, z);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+function frameQuatZ(zDir, yHint) { // z(발끝)를 그대로 두고 y를 맞춘다
+  const z = zDir.clone().normalize();
+  const y = yHint.clone().sub(z.clone().multiplyScalar(yHint.dot(z))).normalize();
+  const x = new THREE.Vector3().crossVectors(y, z);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+const autoFront = (u, view) => view === 'R' ? new THREE.Vector3(u.y, -u.x, 0) : view === 'L' ? new THREE.Vector3(-u.y, u.x, 0) : new THREE.Vector3(0,0,1);
+const autoToe = (s, view) => view === 'R' ? new THREE.Vector3(-s.y, s.x, 0) : view === 'L' ? new THREE.Vector3(s.y, -s.x, 0) : new THREE.Vector3(0,0,1);
+
+// fit 이름 → 같이 돌아가는 마디들
+const CHAIN = {
+  rot:['pel','ab','ch','hd','lS','lE','lW','rS','rE','rW','lH','lK','lA','rH','rK','rA'],
+  ab:['ab','ch','hd','lS','lE','lW','rS','rE','rW'], ch:['ch','hd','lS','lE','lW','rS','rE','rW'], hd:['hd'],
+  lS:['lS','lE','lW'], lE:['lE','lW'], lW:['lW'], rS:['rS','rE','rW'], rE:['rE','rW'], rW:['rW'],
+  lH:['lH','lK','lA'], lK:['lK','lA'], lA:['lA'], rH:['rH','rK','rA'], rK:['rK','rA'], rA:['rA']
+};
+function deltas(fitVals) {
+  const d = {};
+  Object.entries(fitVals).forEach(([k, v]) => {
+    if (k === 'y') return;
+    k.split('+').forEach(part => CHAIN[part].forEach(s => { d[s] = (d[s]||0) + v; }));
+  });
+  return d;
+}
+
+// 자세 하나를 뼈 회전(로컬 쿼터니언)과 골반 위치로 바꾼다
+function solveRotations(pose, fitVals) {
+  const d = deltas(fitVals), view = pose.view;
+  const W = {}; // 월드 회전
+  const main = (v) => typeof v === 'object' && !Array.isArray(v) ? (v.t ?? v.d ?? v.u) : v;
+  const dir = (k, fallback) => rotZ(pose[k] !== undefined ? vec(main(pose[k])) : fallback, d[k]||0);
+  const up = (k) => dir(k, new THREE.Vector3(0,1,0));
+  const torso = (k, fb) => {
+    const u = pose[k] === undefined ? fb.clone() : up(k);
+    const f = pose[k] && pose[k].f ? rotZ(vec(pose[k].f), d[k]||0) : autoFront(u, view);
+    return frameQuat(u, f);
+  };
+  const pu = up('pel');
+  W.pelvis = torso('pel', pu);
+  const abU = pose.ab === undefined ? pu : up('ab');
+  W.sp2 = torso('ab', abU);
+  W.sp1 = W.pelvis.clone().slerp(W.sp2, 0.5);
+  const chU = pose.ch === undefined ? abU : up('ch');
+  W.chest = torso('ch', chU);
+  W.head = torso('hd', chU);
+  W.neck = W.chest.clone().slerp(W.head, 0.5);
+  const DOWN = new THREE.Vector3(0,-1,0);
+  const limb = (bone, parent, k, fallbackDir) => {
+    const target = pose[k] !== undefined ? dir(k) : fallbackDir;
+    const restDir = DOWN.clone().applyQuaternion(W[parent]);
+    W[bone] = new THREE.Quaternion().setFromUnitVectors(restDir, target).multiply(W[parent]);
+    return target;
+  };
+  for (const s of ['l','r']) {
+    const ua = limb(s+'S','chest', s+'S', DOWN);
+    const fa = limb(s+'E', s+'S', s+'E', ua);
+    const hk = s+'W', hp = pose[hk];
+    if (hp && hp.p) {
+      const dd = dir(hk); W[hk] = frameQuat(dd.clone().negate(), rotZ(vec(hp.p), d[hk]||0).negate());
+    } else limb(hk, s+'E', hk, fa);
+    const th = limb(s+'H','pelvis', s+'H', DOWN);
+    const sh = limb(s+'K', s+'H', s+'K', th);
+    const ak = s+'A', ap = pose[ak];
+    const toe = ap !== undefined ? dir(ak) : rotZ(autoToe(sh, view), 0);
+    let u = ap && ap.u ? rotZ(vec(ap.u), d[ak]||0) : sh.clone().negate();
+    if (Math.abs(u.clone().normalize().dot(toe.clone().normalize())) > 0.95) u = view === 'F' ? new THREE.Vector3(0,1,0) : autoFront(toe, view === 'R' ? 'L' : 'R');
+    W[ak] = frameQuatZ(toe, u);
+  }
+  // 월드 → 로컬
+  const local = {};
+  BONES.forEach(([n, p]) => {
+    local[n] = p ? W[p].clone().invert().multiply(W[n]) : W[n].clone();
+  });
+  return local;
+}
+
+/* ------------------------------------------------------------------
+ * 4) 접촉 맞추기: 바닥·롤러에 닿을 부위를 붙이고, 파고드는 곳은 밀어낸다
+ * ------------------------------------------------------------------ */
+const tmpV = new THREE.Vector3();
+function applyLocal(body, local, y, x) {
+  Object.entries(local).forEach(([n, q]) => body.bones[n].quaternion.copy(q));
+  body.bones.pelvis.position.set(x||0, y, 0);
+  body.top.updateMatrixWorld(true);
+  body.skeleton.update();
+}
+function samplePoints(body) {
+  return body.samples.map(s => {
+    const v = new THREE.Vector3();
+    if (s.mesh) { s.mesh.getVertexPosition(s.i, v); v.applyMatrix4(s.mesh.matrixWorld); }
+    else { v.fromBufferAttribute(s.rigid.geometry.attributes.position, s.i).applyMatrix4(s.rigid.matrixWorld); }
+    return { v, bone:s.bone };
+  });
+}
+const NEXT = { pelvis:'sp1', sp1:'sp2', sp2:'chest', chest:'neck', neck:'head', lS:'lE', lE:'lW', rS:'rE', rE:'rW', lH:'lK', lK:'lA', rH:'rK', rK:'rA' };
+function segPoint(body, name, t) { // 마디 시작점에서 끝점까지 t 비율 위치
+  const b = body.bones[name];
+  const a = b.getWorldPosition(new THREE.Vector3());
+  const end = SEG_END[name] ? b.localToWorld(new THREE.Vector3(...SEG_END[name])) : body.bones[NEXT[name]].getWorldPosition(new THREE.Vector3());
+  return a.lerp(end, t);
+}
+function rollerFrom(body, pose) {
+  const r = pose.roller, p = segPoint(body, r.at, r.t);
+  const axis = Array.isArray(r.axis) ? new THREE.Vector3(...r.axis).normalize() : r.axis === 'x' ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,0,1);
+  const c = new THREE.Vector3(p.x, ROLLER_R, r.z ?? (r.axis === 'x' ? 0 : p.z));
+  return { c, axis, len:r.len };
+}
+function rollerDist(v, R) { // 롤러 축까지 거리(길이 밖이면 Infinity)
+  tmpV.copy(v).sub(R.c);
+  const along = tmpV.dot(R.axis);
+  if (Math.abs(along) > R.len/2) return Infinity;
+  tmpV.addScaledVector(R.axis, -along);
+  return tmpV.length();
+}
+// 잔차 목록: 파고든 점, 접촉 부위의 남은 거리, 처음 적은 각도에서 벗어난 정도
+function residuals(body, pose, vals) {
+  applyLocal(body, solveRotations(pose, vals), vals.y);
+  const pts = samplePoints(body), R = rollerFrom(body, pose), r = [];
+  const minY = {}, minD = {};
+  for (const p of pts) {
+    const y = p.v.y, d = rollerDist(p.v, R);
+    r.push(y < 0 ? 20*y : 0, d < ROLLER_R ? 20*(ROLLER_R - d) : 0);
+    if (!(y >= minY[p.bone])) minY[p.bone] = y;
+    if (!(d >= minD[p.bone])) minD[p.bone] = d;
+  }
+  pose.floor.forEach(b => r.push(10*minY[b]));
+  pose.on.forEach(b => r.push(10*(minD[b] === Infinity ? 0.5 : minD[b] - ROLLER_R)));
+  pose.fit.forEach(k => { if (k !== 'y') r.push((k === 'rot' ? 0.015 : 0.007)*vals[k]); });
+  return r;
+}
+const sq = (r) => r.reduce((a, v) => a + v*v, 0);
+function solveLinear(A, b) { // 가우스 소거
+  const n = b.length, M = A.map((row, i) => [...row, b[i]]);
+  for (let c=0;c<n;c++) {
+    let p = c; for (let r=c+1;r<n;r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r=c+1;r<n;r++) { const f = M[r][c]/M[c][c]; for (let k=c;k<=n;k++) M[r][k] -= f*M[c][k]; }
+  }
+  const x = new Array(n).fill(0);
+  for (let r=n-1;r>=0;r--) { let v = M[r][n]; for (let k=r+1;k<n;k++) v -= M[r][k]*x[k]; x[r] = v/M[r][r]; }
+  return x;
+}
+// 레벤버그-마쿼트: 접촉을 맞추는 값(fit)을 함께 조금씩 옮긴다
+function fitPose(body, pose) {
+  const keys = pose.fit, vals = {}; keys.forEach(k => { vals[k] = 0; });
+  applyLocal(body, solveRotations(pose, vals), 0);
+  // 높이는 먼저 훑어서 가장 나은 곳에서 시작한다
+  const y0 = -Math.min(...samplePoints(body).map(p => p.v.y));
+  let bestY = y0, bestE = Infinity;
+  for (let k=0; k<=30; k++) { vals.y = y0 + k*0.015; const e = sq(residuals(body, pose, vals)); if (e < bestE) { bestE = e; bestY = vals.y; } }
+  vals.y = bestY;
+  let r0 = residuals(body, pose, vals), e0 = sq(r0), lambda = 1e-2;
+  for (let it=0; it<60; it++) {
+    const J = keys.map(k => {
+      const h = k === 'y' ? 1e-3 : 0.25, old = vals[k];
+      vals[k] = old + h; const r1 = residuals(body, pose, vals); vals[k] = old;
+      return r1.map((v, i) => (v - r0[i])/h);
+    });
+    const n = keys.length;
+    const A = keys.map((_, a) => keys.map((_, b) => { let t = 0; for (let i=0;i<r0.length;i++) t += J[a][i]*J[b][i]; return t; }));
+    const g = keys.map((_, a) => { let t = 0; for (let i=0;i<r0.length;i++) t += J[a][i]*r0[i]; return t; });
+    let improved = false;
+    while (lambda < 1e9) {
+      const Ad = A.map((row, a) => row.map((v, b) => a === b ? v*(1+lambda) + 1e-9 : v));
+      const dx = solveLinear(Ad, g.map(v => -v));
+      const trial = { ...vals }; keys.forEach((k, a) => { trial[k] += dx[a]; });
+      const r1 = residuals(body, pose, trial), e1 = sq(r1);
+      if (e1 < e0) { Object.assign(vals, trial); const gain = e0 - e1; r0 = r1; e0 = e1; lambda = Math.max(lambda/3, 1e-7); improved = gain > 1e-9; break; }
+      lambda *= 4;
+    }
+    if (!improved) break;
+  }
+  return { vals, energy:e0 };
+}
+
+/* ------------------------------------------------------------------
+ * 5) 장면 · 롤러 · 조명 · 카메라
+ * ------------------------------------------------------------------ */
+let renderer, scene, camera, controls, body, rollerMesh, mat, raf = 0, idx = 0, ready = false, started = false;
+const solved = [];
+const anim = { from:null, to:null, t:1 };
+const camAnim = { t:1, fromP:new THREE.Vector3(), toP:new THREE.Vector3(), fromT:new THREE.Vector3(), toT:new THREE.Vector3() };
 const stageEl = document.getElementById('stage');
 
-function setRoller(r) {
-  if (!roller) return;
-  roller.position.set(...r.p);
-  roller.rotation.set(0, 0, 0);
-  if (r.axis === 'x') roller.rotation.z = Math.PI/2;
-  if (r.axis === 'z') roller.rotation.x = Math.PI/2;
-  roller.scale.set(1, r.len/0.33, 1);
+function rollerGeometry(len) {
+  const r = ROLLER_R, e = 0.018, h = len/2, pts = [];
+  pts.push(new THREE.Vector2(0, -h));
+  for (let i=0;i<=8;i++) { const a = -Math.PI/2 + (Math.PI/2)*i/8; pts.push(new THREE.Vector2(r - e + e*Math.cos(a), -h + e + e*Math.sin(a))); }
+  for (let i=0;i<=8;i++) { const a = (Math.PI/2)*i/8; pts.push(new THREE.Vector2(r - e + e*Math.cos(a), h - e + e*Math.sin(a))); }
+  pts.push(new THREE.Vector2(0, h));
+  return new THREE.LatheGeometry(pts, 48);
+}
+
+function getSolved(i) {
+  if (!solved[i]) {
+    const pose = POSES[i];
+    const { vals, energy:e } = fitPose(body, pose);
+    const local = solveRotations(pose, vals);
+    applyLocal(body, local, vals.y);
+    const pts = samplePoints(body);
+    const box = new THREE.Box3(); pts.forEach(p => box.expandByPoint(p.v));
+    const R = rollerFrom(body, pose);
+    box.expandByPoint(R.c.clone().addScaledVector(R.axis, R.len/2)).expandByPoint(R.c.clone().addScaledVector(R.axis, -R.len/2));
+    box.min.y = 0;
+    const rq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), R.axis);
+    // 접촉 오차(cm): 바닥·롤러별 가장 가까운 거리
+    const minY = {}, minD = {};
+    pts.forEach(p => { minY[p.bone] = Math.min(minY[p.bone] ?? 9, p.v.y); minD[p.bone] = Math.min(minD[p.bone] ?? 9, rollerDist(p.v, R)); });
+    const report = {
+      floor: Object.fromEntries(pose.floor.map(b => [b, +(minY[b]*100).toFixed(1)])),
+      on: Object.fromEntries(pose.on.map(b => [b, +((minD[b]-ROLLER_R)*100).toFixed(1)])),
+      sink: +(Math.min(...pts.map(p => p.v.y))*100).toFixed(1),
+      pierce: +(Math.min(...pts.map(p => rollerDist(p.v, R) - ROLLER_R))*100).toFixed(1),
+      vals, energy:e
+    };
+    solved[i] = { local, y:vals.y, roller:{ c:R.c.clone(), q:rq, len:R.len }, box, report };
+  }
+  return solved[i];
+}
+window.__poseReport = () => POSES.map((p, i) => ({ no:p.no, ...getSolved(i).report }));
+
+function cameraFor(s) {
+  const c = s.box.getCenter(new THREE.Vector3()), size = s.box.getSize(new THREE.Vector3());
+  const az = 14*DEG, el = 9*DEG;
+  const vfov = camera.fov*DEG/2, hfov = Math.atan(Math.tan(vfov)*camera.aspect);
+  const dist = Math.max((size.x/2)/Math.tan(hfov), (size.y/2)/Math.tan(vfov)) * 1.22 + size.z/2;
+  const pos = new THREE.Vector3(c.x + Math.sin(az)*Math.cos(el)*dist, c.y + Math.sin(el)*dist, c.z + Math.cos(az)*Math.cos(el)*dist);
+  return { pos, target:c };
 }
 
 function initScene() {
   const canvas = document.createElement('canvas');
   stageEl.prepend(canvas);
-  renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:false });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias:true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xfefefe);
+  const bg = new THREE.Color(0xf3f1ec);
+  scene.background = bg;
 
-  camera = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
-  camera.position.set(0.0, 0.9, 3.6);
-
+  camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40);
+  camera.position.set(0, 0.8, 3.4);
   controls = new OrbitControls(camera, canvas);
-  controls.target.set(0, 0.3, 0);
   controls.enableDamping = true;
-  controls.minDistance = 1.2; controls.maxDistance = 7;
-  controls.maxPolarAngle = Math.PI*0.52;
-  controls.update();
+  controls.enablePan = false;
+  controls.minDistance = 1.0; controls.maxDistance = 6;
+  controls.maxPolarAngle = Math.PI*0.49;
+  controls.addEventListener('start', () => { camAnim.t = 1; });
 
-  // 부드러운 조명: 은은한 헤미스피어 + 약한 주광
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xe8e2da, 1.7));
-  const key = new THREE.DirectionalLight(0xffffff, 0.9);
-  key.position.set(2.2, 4.0, 3.0);
+  // 부드러운 빛: 하늘·바닥 반사광 + 위 앞쪽에서 오는 약한 주광 + 반대편 보조광
+  scene.add(new THREE.HemisphereLight(0xfdfbf7, 0xd9d2c8, 2.1));
+  const key = new THREE.DirectionalLight(0xfff8ef, 1.35);
+  key.position.set(1.2, 4.2, 2.6);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  key.shadow.camera.left = -2; key.shadow.camera.right = 2;
-  key.shadow.camera.top = 2;  key.shadow.camera.bottom = -2;
-  key.shadow.radius = 6; key.shadow.bias = -0.0008;
-  scene.add(key);
+  key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left:-1.6, right:1.6, top:1.6, bottom:-1.6, near:0.5, far:10 });
+  key.shadow.radius = 4; key.shadow.bias = -0.0004; key.shadow.normalBias = 0.02;
+  scene.add(key); scene.add(key.target);
+  const fill = new THREE.DirectionalLight(0xeef2ff, 0.45);
+  fill.position.set(-3, 2, -1.5); scene.add(fill);
 
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64),
-    new THREE.MeshStandardMaterial({ color:0xf3efea, roughness:1, metalness:0 }));
+  // 바닥: 배경과 같은 색으로 깔고 멀어질수록 안개에 녹아 경계가 보이지 않는다
+  // 바닥은 그림자만 받는 투명한 면이라 배경과 이어진다. 발밑에 아주 옅은 매트 원을 깐다
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.ShadowMaterial({ color:0x5a4a3c, opacity:0.16 }));
   floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+  const mc = document.createElement('canvas'); mc.width = mc.height = 256;
+  const g2 = mc.getContext('2d'), grd = g2.createRadialGradient(128,128,0,128,128,128);
+  grd.addColorStop(0, 'rgba(226,218,206,0.9)'); grd.addColorStop(0.55, 'rgba(226,218,206,0.5)'); grd.addColorStop(1, 'rgba(226,218,206,0)');
+  g2.fillStyle = grd; g2.fillRect(0,0,256,256);
+  const matTex = new THREE.CanvasTexture(mc); matTex.colorSpace = THREE.SRGBColorSpace;
+  mat = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map:matTex, transparent:true, depthWrite:false }));
+  mat.rotation.x = -Math.PI/2; mat.position.y = 0.0005; mat.renderOrder = -1; scene.add(mat);
 
-  rig = buildRig();
-  scene.add(rig.root);
+  body = buildBody();
+  scene.add(body.top);
 
-  const rollerGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.33, 40);
-  const rollerMat = new THREE.MeshStandardMaterial({ color:C.roller, roughness:0.92, metalness:0 });
-  roller = new THREE.Mesh(rollerGeo, rollerMat);
-  roller.castShadow = true; roller.receiveShadow = true;
-  scene.add(roller);
+  rollerMesh = new THREE.Mesh(rollerGeometry(0.42), new THREE.MeshStandardMaterial({ color:C.roller, roughness:0.85, metalness:0 }));
+  rollerMesh.castShadow = true; rollerMesh.receiveShadow = true;
+  rollerMesh.userData.len = 0.42;
+  scene.add(rollerMesh);
 
   resize();
   new ResizeObserver(resize).observe(stageEl);
@@ -496,12 +874,30 @@ function resize() {
   camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 
-function setPoseIndex(i) {
+function snapshot() { // 지금 뼈 회전·골반 위치·롤러
+  const q = {}; Object.entries(body.bones).forEach(([n, b]) => { q[n] = b.quaternion.clone(); });
+  return { q, y:body.bones.pelvis.position.y, rc:rollerMesh.position.clone(), rq:rollerMesh.quaternion.clone() };
+}
+
+function setPoseIndex(i, instant) {
   idx = i;
-  const p = POSES[i];
-  targetPose = poseTargets(p);
-  if (!currentPose) currentPose = makeCurrent(p);
-  setRoller(p.roller);
+  const s = getSolved(i);
+  const to = { q:s.local, y:s.y, rc:s.roller.c, rq:s.roller.q, len:s.roller.len };
+  if (!started || instant) {
+    anim.from = null; anim.to = to; anim.t = 1; applyFrame(to, null, 1);
+  } else {
+    anim.from = snapshot(); anim.to = to; anim.t = 0; anim.start = performance.now();
+  }
+  if (rollerMesh.userData.len !== s.roller.len) {
+    rollerMesh.geometry.dispose(); rollerMesh.geometry = rollerGeometry(s.roller.len); rollerMesh.userData.len = s.roller.len;
+  }
+  const bc = s.box.getCenter(new THREE.Vector3()), bs = s.box.getSize(new THREE.Vector3());
+  mat.position.set(bc.x, 0.0005, bc.z); mat.scale.set(bs.x*1.5 + 0.8, bs.z*1.5 + 1.0, 1);
+  const cam = cameraFor(s);
+  if (!started || instant) { camera.position.copy(cam.pos); controls.target.copy(cam.target); camAnim.t = 1; }
+  else { camAnim.fromP.copy(camera.position); camAnim.fromT.copy(controls.target); camAnim.toP.copy(cam.pos); camAnim.toT.copy(cam.target); camAnim.t = 0; camAnim.start = performance.now(); }
+  controls.update();
+  started = true;
   const m = MOVES[i];
   document.getElementById('v3-eff').textContent = m.eff;
   document.getElementById('v3-title').textContent = `${m.no}. ${m.name}`;
@@ -509,13 +905,27 @@ function setPoseIndex(i) {
   document.querySelectorAll('#pick button').forEach((b, k) => b.setAttribute('aria-current', String(k === i)));
   if (!raf) loop();
 }
+const ease = (t) => t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t+2, 2)/2;
+function applyFrame(to, from, t) {
+  const e = ease(t);
+  Object.keys(to.q).forEach(n => {
+    const b = body.bones[n];
+    if (from) b.quaternion.slerpQuaternions(from.q[n], to.q[n], e); else b.quaternion.copy(to.q[n]);
+  });
+  body.bones.pelvis.position.set(0, from ? from.y + (to.y - from.y)*e : to.y, 0);
+  if (from) { rollerMesh.position.lerpVectors(from.rc, to.rc, e); rollerMesh.quaternion.slerpQuaternions(from.rq, to.rq, e); }
+  else { rollerMesh.position.copy(to.rc); rollerMesh.quaternion.copy(to.rq); }
+}
 
 function loop() {
   raf = requestAnimationFrame(loop);
-  // 목표 자세를 향해 부드럽게 옮긴다
-  const tgt = { j:targetPose, rootP:POSES[idx].root.p, rootR:POSES[idx].root.r };
-  lerpCur(currentPose, tgt);
-  applyCurrent(rig, currentPose);
+  // 자세·카메라 전환은 시간 기준으로 0.6~0.7초 동안 옮긴다
+  const now = performance.now();
+  if (anim.t < 1) { anim.t = Math.min(1, (now - anim.start)/600); applyFrame(anim.to, anim.from, anim.t); }
+  if (camAnim.t < 1) {
+    camAnim.t = Math.min(1, (now - camAnim.start)/700); const e = ease(camAnim.t);
+    camera.position.lerpVectors(camAnim.fromP, camAnim.toP, e); controls.target.lerpVectors(camAnim.fromT, camAnim.toT, e);
+  }
   controls.update();
   renderer.render(scene, camera);
 }
@@ -536,9 +946,10 @@ document.getElementById('chips').addEventListener('click', e => {
   const cat = b.dataset.cat;
   const ok = cat === 'all' ? () => true : (m) => m.cat === cat;
   const firstIdx = MOVES.findIndex(ok);
-  // 3D 탭에서 칩을 누르면 선택도 필터 첫 동작으로 옮긴다
   if (document.getElementById('panel-3d').hidden === false && firstIdx >= 0 && !ok(MOVES[idx])) setPoseIndex(firstIdx);
 });
+window.__setPose = (i) => setPoseIndex(i, true);
+window.__foam = { get renderer(){return renderer;}, get scene(){return scene;}, get camera(){return camera;}, get controls(){return controls;}, POSES, solved, getSolved, fitPose, get body(){return body;} };
 
 // 탭 전환: 3D가 보일 때만 그린다
 function onTab(name) {
@@ -550,11 +961,12 @@ function onTab(name) {
     console.error(err);
     return;
   }
-  if (!currentPose) setPoseIndex(0);
-  else if (!raf) { loop(); setPoseIndex(idx); }
+  if (!started) setPoseIndex(0);
+  else if (!raf) loop();
 }
 window.addEventListener('tabchange', e => onTab(e.detail));
 onTab((location.hash || '').replace('#', '') === '3d' ? '3d' : '2d');
 </script>
+
 </body>
 </html>
