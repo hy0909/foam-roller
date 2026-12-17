@@ -250,6 +250,7 @@ showTab(location.hash.replace('#', '') || '2d', false);
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 /* ------------------------------------------------------------------
  * 1) 자세 데이터 (화면에 보이는 방향으로 적는다)
@@ -374,7 +375,7 @@ const POSES = [
 const DEG = Math.PI/180;
 const C = { roller:0xfbe9a6 };
 const ROLLER_R = 0.075;
-const GLB_URL = 'body.glb?v=2';
+const GLB_URL = 'body.glb?v=7';
 const SEG = { pelvis:'pelvis', sp1:'spine_01', sp2:'spine_02', chest:'spine_03', neck:'neck_01', head:'head',
   lS:'upperarm_l', lE:'lowerarm_l', lW:'hand_l', rS:'upperarm_r', rE:'lowerarm_r', rW:'hand_r',
   lH:'thigh_l', lK:'calf_l', lA:'foot_l', rH:'thigh_r', rK:'calf_r', rA:'foot_r' };
@@ -393,7 +394,8 @@ function boneToSeg(name) { // 접촉 계산용: 정점이 가장 크게 따르�
 }
 
 async function loadBody() {
-  const gltf = await new GLTFLoader().loadAsync(GLB_URL);
+  const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
+  const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(GLB_URL);
   const top = gltf.scene;
   const meshes = [];
   top.traverse(o => {
@@ -430,7 +432,7 @@ async function loadBody() {
   meshes.forEach(m => {
     if (m.material.name === 'eye') return;
     const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, n = si.count;
-    const step = m.material.name === 'skin' ? 8 : 4;
+    const step = m.material.name === 'skin' ? 28 : 14;
     for (let i=0;i<n;i+=step) {
       let best = 0; for (let j=1;j<4;j++) if (sw.getComponent(i, j) > sw.getComponent(i, best)) best = j;
       samples.push({ mesh:m, i, bone:boneToSeg(skeleton.bones[si.getComponent(i, best)].name) });
