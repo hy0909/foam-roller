@@ -301,9 +301,11 @@ const POSES = [
  *  겉은 원기둥과 구를 이어 붙인 매끈한 형태다.
  * ------------------------------------------------------------------ */
 const C = {
-  skin:0xf0cdb4, hair:0x2a2220, top:0xd8d3ca, legging:0x2e3138, roller:0xfff4b9, line:0x141414
+  // 매트 파스텔 팔레트: 피치 피부, 세이지 탑, 더스티 블루 레깅스, 모카 머리, 버터 옐로 롤러
+  skin:0xf3d3c1, hair:0x8a7068, top:0xc9d8c4, legging:0x9fb2c6, roller:0xfff4b9, line:0x141414
 };
-const mat = (c, rough=0.62) => new THREE.MeshStandardMaterial({ color:c, roughness:rough, metalness:0 });
+// 반사 없는 매트 재질: 거칠기 높고 금속성 0, 클리어코트·스페큘러 없음
+const mat = (c, rough=0.92) => new THREE.MeshStandardMaterial({ color:c, roughness:rough, metalness:0 });
 
 function tube(parent, r0, r1, len, m) {       // 관절 위치에서 아래로 뻗는 가지
   const g = new THREE.Group(); parent.add(g);
@@ -317,7 +319,7 @@ function joint(parent, x, y, z) {
   const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g;
 }
 function buildRig() {
-  const skin = mat(C.skin), hair = mat(C.hair, 0.5), top = mat(C.top, 0.7), leg = mat(C.legging, 0.55);
+  const skin = mat(C.skin), hair = mat(C.hair), top = mat(C.top), leg = mat(C.legging);
   const root = new THREE.Group(); root.rotation.order = 'YXZ';
 
   const pelvis = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), leg);
@@ -458,8 +460,9 @@ function initScene() {
   controls.maxPolarAngle = Math.PI*0.52;
   controls.update();
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d9d9, 1.35));
-  const key = new THREE.DirectionalLight(0xffffff, 1.6);
+  // 부드러운 조명: 은은한 헤미스피어 + 약한 주광
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xe8e2da, 1.7));
+  const key = new THREE.DirectionalLight(0xffffff, 0.9);
   key.position.set(2.2, 4.0, 3.0);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -469,14 +472,14 @@ function initScene() {
   scene.add(key);
 
   const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64),
-    new THREE.MeshStandardMaterial({ color:0xf4f4f2, roughness:1 }));
+    new THREE.MeshStandardMaterial({ color:0xf3efea, roughness:1, metalness:0 }));
   floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
 
   rig = buildRig();
   scene.add(rig.root);
 
   const rollerGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.33, 40);
-  const rollerMat = new THREE.MeshStandardMaterial({ color:C.roller, roughness:0.55 });
+  const rollerMat = new THREE.MeshStandardMaterial({ color:C.roller, roughness:0.92, metalness:0 });
   roller = new THREE.Mesh(rollerGeo, rollerMat);
   roller.castShadow = true; roller.receiveShadow = true;
   scene.add(roller);
