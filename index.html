@@ -422,8 +422,8 @@ const POSES = [
 ];
 
 /* ------------------------------------------------------------------
- * 2) 인체: MakeHuman 기본 메시(CC0)에 game_engine 리그를 넣은 모델(body.glb)
- *  tools/build_body.py가 Blender + MPFB로 만든다. 뼈 이름은 MakeHuman game_engine 리그를 따른다.
+ * 2) 인체: Colourly 여성 모델(TurboSquid, arte_art, 표준 라이선스)에 옷·색을 입힌 모델(body.glb)
+ *  tools/build_colourly.py가 Blender로 만든다. 뼈 이름은 이 페이지가 쓰는 이름(pelvis, spine_01 …)으로 바꿔 둔다.
  *  자세 데이터의 마디 이름 → 뼈 이름:
  *    pel pelvis, ab spine_02(spine_01은 골반과 반씩 나눔), ch spine_03, hd head(neck_01은 반씩 나눔)
  *    S upperarm, E lowerarm, W hand, H thigh, K calf, A foot (뒤에 _l, _r)
@@ -431,7 +431,7 @@ const POSES = [
 const DEG = Math.PI/180;
 const C = { roller:0xfbe9a6 };
 const ROLLER_R = 0.075;
-const GLB_URL = 'body.glb?v=15';
+const GLB_URL = 'body.glb?v=16';
 const SEG = { pelvis:'pelvis', sp1:'spine_01', sp2:'spine_02', chest:'spine_03', neck:'neck_01', head:'head',
   lS:'upperarm_l', lE:'lowerarm_l', lW:'hand_l', rS:'upperarm_r', rE:'lowerarm_r', rW:'hand_r',
   lH:'thigh_l', lK:'calf_l', lA:'foot_l', rH:'thigh_r', rK:'calf_r', rA:'foot_r' };
@@ -503,7 +503,7 @@ async function loadBody() {
   meshes.forEach(m => {
     if (m.material.name.startsWith('eye')) return;   // 눈·눈썹·입 같은 얼굴 장식은 뺀다
     const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, n = si.count;
-    const step = m.material.name === 'skin' ? 28 : 14;
+    const step = 2;   // 로우폴리라 정점을 거의 다 쓴다
     for (let i=0;i<n;i+=step) {
       let best = 0; for (let j=1;j<4;j++) if (sw.getComponent(i, j) > sw.getComponent(i, best)) best = j;
       samples.push({ mesh:m, i, bone:boneToSeg(skeleton.bones[si.getComponent(i, best)].name) });
