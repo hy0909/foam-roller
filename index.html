@@ -196,13 +196,18 @@ const MOVES = [
   {"no":"12","cat":"core","name":"자전거 타기","eff":"복부 안정화 · 인지력 향상","how":"롤러를 엉덩이 아래에 두고 누워 다리를 자전거 타듯 번갈아 굴립니다."},
   {"no":"13","cat":"upper","name":"어깨와 몸통 스트레칭","eff":"척추 기립근의 이완","how":"롤러를 등 아래에 두고 누워 머리 뒤로 깍지를 끼고 상체를 젖힙니다."},
   {"no":"14","cat":"upper","name":"등 / 목 마사지","eff":"어깨관절의 가동범위 향상","how":"롤러를 등 위쪽에 대고 엉덩이를 들어 목 아래까지 천천히 굴립니다."},
-  {"no":"15","cat":"upper","name":"상완삼두근 이완","eff":"상완삼두근 자가이완","how":"옆으로 누워 팔 뒤쪽을 롤러에 대고 천천히 굴립니다."}
+  {"no":"15","cat":"upper","name":"상완삼두근 이완","eff":"상완삼두근 자가이완","how":"옆으로 누워 팔 뒤쪽을 롤러에 대고 천천히 굴립니다."},
+  // 아래 셋은 롤러 없이 하는 요가 스트레칭이고 3D 탭에만 나온다
+  {"no":"16","cat":"yoga","only3d":true,"name":"뒤집힌 거북자세","eff":"등 · 허리 · 고관절 스트레칭","how":"등을 대고 누워 두 다리를 머리 뒤로 넘기고, 두 팔을 다리 아래로 넣어 등 뒤에서 깍지를 낍니다."},
+  {"no":"17","cat":"yoga","only3d":true,"name":"마첸드라 자세","eff":"척추 비틀기 · 엉덩이 바깥 스트레칭","how":"앉아서 한 다리를 접고 다른 발을 그 무릎 바깥에 세운 뒤, 반대 팔꿈치를 무릎에 걸고 몸통을 비틀어 뒤를 봅니다."},
+  {"no":"18","cat":"yoga","only3d":true,"name":"소머리 자세","eff":"어깨 · 고관절 스트레칭","how":"두 무릎을 위아래로 겹쳐 앉고, 한 팔은 위에서 다른 팔은 아래에서 등 뒤로 보내 두 손을 맞잡습니다."}
 ];
 
-const CATS = [['all','전체'],['lower','하체'],['upper','등 · 어깨 · 팔'],['core','코어 · 균형']];
+const CATS = [['all','전체'],['lower','하체'],['upper','등 · 어깨 · 팔'],['core','코어 · 균형'],['yoga','요가 스트레칭']];
+const MOVES2D = MOVES.filter(m => !m.only3d);
 
 const grid = document.getElementById('grid');
-grid.innerHTML = MOVES.map(m => {
+grid.innerHTML = MOVES2D.map(m => {
   return `<li class="card" data-cat="${m.cat}">
     <div class="head"><span class="num">${m.no}</span><h2>${m.name}</h2></div>
     <div class="frame">${scene(m)}</div>
@@ -215,10 +220,19 @@ grid.innerHTML = MOVES.map(m => {
 document.getElementById('hero').innerHTML = scene(MOVES[1]);
 
 const chips = document.getElementById('chips');
-chips.innerHTML = CATS.map(([k, t], i) => {
-  const n = k === 'all' ? MOVES.length : MOVES.filter(m => m.cat === k).length;
-  return `<button class="chip" type="button" id="chip-${k}" data-cat="${k}" aria-pressed="${i === 0}">${t}<b>${n}</b></button>`;
-}).join('');
+chips.innerHTML = CATS.map(([k, t], i) =>
+  `<button class="chip" type="button" id="chip-${k}" data-cat="${k}" aria-pressed="${i === 0}">${t}<b></b></button>`
+).join('');
+// 칩 숫자는 탭에 따라 다르다(요가 스트레칭은 3D에만 있다)
+function countChips(tab) {
+  const list = tab === '3d' ? MOVES : MOVES2D;
+  CATS.forEach(([k]) => {
+    const b = document.getElementById('chip-' + k), n = k === 'all' ? list.length : list.filter(m => m.cat === k).length;
+    b.querySelector('b').textContent = n;
+    b.hidden = n === 0;
+    if (b.hidden && b.getAttribute('aria-pressed') === 'true') document.getElementById('chip-all').click();
+  });
+}
 // 부위 필터: 2D 카드와 3D 목록에 함께 적용
 chips.addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return;
@@ -238,6 +252,7 @@ function showTab(name, updateHash) {
   panels['2d'].hidden = name !== '2d';
   panels['3d'].hidden = name !== '3d';
   legend.hidden = name !== '2d';
+  countChips(name);
   if (updateHash) history.replaceState(null, '', '#' + name);
   window.dispatchEvent(new CustomEvent('tabchange', { detail: name }));
 }
@@ -362,7 +377,47 @@ const POSES = [
     lS:[0.1,-0.75,0.65], lE:[0.2,-0.95,0.25], lW:{d:[0.4,0,1], p:[0,-1,0]},
     lH:[0.85,0.05,0.52], lK:[-0.35,-0.35,-0.87], rH:[0.88,0,0.47], rK:[-0.3,-0.3,-0.9],
     floor:['pelvis','rK','lW'], on:['rS'], roller:{at:'rS', t:0.55, axis:'z', len:0.42},
-    fit:['y','rot','lS','lH+rH','ab','rK'] }
+    fit:['y','rot','lS','lH+rH','ab','rK'] },
+  // 16~18: 롤러 없이 하는 요가 스트레칭(roller:null). 16은 steps의 자세를 차례로 지나 완성 자세에 이른다
+  { no:'16', view:'R', steps:['16a','16b','16c'],
+    pel:262, ab:238, ch:200, hd:{u:180},
+    rH:[-0.78,-0.5,0.38], rK:[-0.55,-0.3,-0.78], lH:[-0.78,-0.5,-0.38], lK:[-0.55,-0.3,0.78],
+    rA:{t:[-0.5,-0.5,-0.7], u:[0,1,0]}, lA:{t:[-0.5,-0.5,0.7], u:[0,1,0]},
+    rS:[0.35,0.3,0.89], rE:[0.5,0.55,-0.67], lS:[0.35,0.3,-0.89], lE:[0.5,0.55,0.67],
+    rW:{d:[0.4,0.3,-0.86], p:[0,0,-1]}, lW:{d:[0.4,0.3,0.86], p:[0,0,1]},
+    floor:['chest','head','lK','rK'], on:[], roller:null,
+    fit:['y','rot','ab','lH+rH'] },
+  { no:'17', view:'F',
+    pel:[0,0.96,-0.26], ab:{u:[0,0.97,-0.22], f:[-0.3,0,0.95]}, ch:{u:[0,0.98,-0.18], f:[-0.62,0,0.78]}, hd:{u:90, f:[-0.95,0,0.3]},
+    lH:[-0.1,-0.12,0.99], lK:[-0.55,0.04,-0.83], lA:{t:[-0.5,0,-0.85], u:[0,1,0]},
+    rH:[0.27,0.74,0.62], rK:[0.36,-0.92,0.12], rA:{t:[0.25,0,0.97]},
+    lS:[0.05,-0.55,0.83], lE:[-0.1,0.95,0.25],
+    rS:[-0.2,-0.85,-0.48], rE:[-0.2,-0.85,-0.48], rW:{d:[-0.2,-0.2,-0.95], p:[0,-1,0]},
+    floor:['pelvis','lK','lA','rA','rW'], on:[], roller:null,
+    fit:['y','rS','rE','lH','rH','rK'] },
+  { no:'18', view:'F', camAz:200,
+    pel:90, ab:90, ch:90, hd:{u:90},
+    lH:[-0.22,-0.05,0.97], lK:[-0.43,0,-0.9], lA:{t:[-0.3,0,-0.95], u:[0,1,0]},
+    rH:[0.21,0.24,0.95], rK:[0.42,-0.21,-0.88], rA:{t:[0.3,0,-0.95], u:[0,1,0]},
+    rS:[0.15,0.95,-0.25], rE:[0.35,-0.9,-0.25], lS:[0.1,-0.85,-0.5], lE:[-0.4,0.9,-0.18],
+    floor:['pelvis','lK','lA','rA'], on:[], roller:null,
+    fit:['y','lH+rH'] },
+  // 16번이 지나가는 단계(목록에는 나오지 않는다): 바르게 눕기 → 무릎 당기기 → 다리 머리 뒤로 넘기기
+  { no:'16a', view:'R',
+    pel:180, ab:180, ch:180, hd:{u:180},
+    rH:0, rK:0, lH:0, lK:0, rA:{t:70}, lA:{t:70},
+    rS:[0.98,-0.05,0.2], rE:[0.98,-0.05,0.2], lS:[0.98,-0.05,-0.2], lE:[0.98,-0.05,-0.2],
+    floor:['pelvis','chest','head'], on:[], roller:null, fit:['y','rot'] },
+  { no:'16b', view:'R',
+    pel:180, ab:182, ch:180, hd:{u:182},
+    rH:120, rK:-20, lH:120, lK:-20, rA:{t:-20}, lA:{t:-20},
+    rS:[0.75,0.6,0.25], rE:[0.7,0.3,-0.1], lS:[0.75,0.6,-0.25], lE:[0.7,0.3,0.1],
+    floor:['pelvis','chest','head'], on:[], roller:null, fit:['y','rot'] },
+  { no:'16c', view:'R',
+    pel:245, ab:225, ch:195, hd:{u:180},
+    rH:175, rK:245, lH:175, lK:245, rA:{t:200}, lA:{t:200},
+    rS:[0.98,-0.1,0.2], rE:[0.98,-0.1,0.2], lS:[0.98,-0.1,-0.2], lE:[0.98,-0.1,-0.2],
+    floor:['chest','head','lA','rA'], on:[], roller:null, fit:['y','rot','lH+rH'] }
 ];
 
 /* ------------------------------------------------------------------
@@ -375,7 +430,7 @@ const POSES = [
 const DEG = Math.PI/180;
 const C = { roller:0xfbe9a6 };
 const ROLLER_R = 0.075;
-const GLB_URL = 'body.glb?v=13';
+const GLB_URL = 'body.glb?v=14';
 const SEG = { pelvis:'pelvis', sp1:'spine_01', sp2:'spine_02', chest:'spine_03', neck:'neck_01', head:'head',
   lS:'upperarm_l', lE:'lowerarm_l', lW:'hand_l', rS:'upperarm_r', rE:'lowerarm_r', rW:'hand_r',
   lH:'thigh_l', lK:'calf_l', lA:'foot_l', rH:'thigh_r', rK:'calf_r', rA:'foot_r' };
@@ -430,7 +485,7 @@ async function loadBody() {
   // 접촉 계산용 표본 점(눈 메시는 뺀다)
   const samples = [];
   meshes.forEach(m => {
-    if (m.material.name === 'eye') return;
+    if (m.material.name.startsWith('eye')) return;   // 눈·눈썹·입 같은 얼굴 장식은 뺀다
     const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, n = si.count;
     const step = m.material.name === 'skin' ? 28 : 14;
     for (let i=0;i<n;i+=step) {
@@ -562,6 +617,7 @@ function segPoint(body, name, t) { // 마디 시작점에서 끝점까지 t 비�
   return a.lerp(end, t);
 }
 function rollerFrom(body, pose) {
+  if (!pose.roller) return { c:new THREE.Vector3(0, -10, 0), axis:new THREE.Vector3(1,0,0), len:0.42, none:true }; // 롤러 없는 자세
   const r = pose.roller, p = segPoint(body, r.at, r.t);
   const axis = Array.isArray(r.axis) ? new THREE.Vector3(...r.axis).normalize() : r.axis === 'x' ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,0,1);
   const c = new THREE.Vector3(p.x, ROLLER_R, r.z ?? (r.axis === 'x' ? 0 : p.z));
@@ -674,7 +730,7 @@ function getSolved(i) {
     const pts = samplePoints(body);
     const box = new THREE.Box3(); pts.forEach(p => box.expandByPoint(p.v));
     const R = rollerFrom(body, pose);
-    box.expandByPoint(R.c.clone().addScaledVector(R.axis, R.len/2)).expandByPoint(R.c.clone().addScaledVector(R.axis, -R.len/2));
+    if (!R.none) box.expandByPoint(R.c.clone().addScaledVector(R.axis, R.len/2)).expandByPoint(R.c.clone().addScaledVector(R.axis, -R.len/2));
     box.min.y = 0;
     const rq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), R.axis);
     // 접촉 오차(cm): 바닥·롤러별 가장 가까운 거리
@@ -687,15 +743,15 @@ function getSolved(i) {
       pierce: +(Math.min(...pts.map(p => rollerDist(p.v, R) - ROLLER_R))*100).toFixed(1),
       vals, energy:e
     };
-    solved[i] = { local, pos:body.bones.pelvis.position.clone(), roller:{ c:R.c.clone(), q:rq, len:R.len }, box, report };
+    solved[i] = { local, pos:body.bones.pelvis.position.clone(), roller:{ c:R.c.clone(), q:rq, len:R.len, none:!!R.none }, box, report };
   }
   return solved[i];
 }
 window.__poseReport = () => POSES.map((p, i) => ({ no:p.no, ...getSolved(i).report }));
 
-function cameraFor(s) {
+function cameraFor(s, azDeg = 14) {
   const c = s.box.getCenter(new THREE.Vector3()), size = s.box.getSize(new THREE.Vector3());
-  const az = 14*DEG, el = 9*DEG;
+  const az = azDeg*DEG, el = 9*DEG;
   const vfov = camera.fov*DEG/2, hfov = Math.atan(Math.tan(vfov)*camera.aspect);
   const dist = Math.max((size.x/2)/Math.tan(hfov), (size.y/2)/Math.tan(vfov)) * 1.22 + size.z/2;
   const pos = new THREE.Vector3(c.x + Math.sin(az)*Math.cos(el)*dist, c.y + Math.sin(el)*dist, c.z + Math.cos(az)*Math.cos(el)*dist);
@@ -773,11 +829,23 @@ function snapshot() { // 지금 뼈 회전·골반 위치·롤러
   return { q, pos:body.bones.pelvis.position.clone(), rc:rollerMesh.position.clone(), rq:rollerMesh.quaternion.clone() };
 }
 
+// 단계가 있는 자세(16)는 단계를 차례로 지나 완성 자세에서 잠시 멈춘 뒤 다시 처음부터 보여 준다
+const seq = { list:null, k:0, next:0 };
+const poseIndex = (no) => POSES.findIndex(p => p.no === no);
+function goStep(j) { // 카메라와 글은 그대로 두고 몸만 옮긴다
+  const s = getSolved(j);
+  anim.from = snapshot(); anim.to = { q:s.local, pos:s.pos, rc:s.roller.c, rq:s.roller.q, len:s.roller.len }; anim.t = 0; anim.start = performance.now();
+}
 function setPoseIndex(i, instant) {
   idx = i;
   if (!ready) return; // 모델을 불러오는 중이면 다 불러온 뒤 이 자세를 보여 준다
+  const steps = POSES[i].steps;
+  seq.list = steps && !window.__noSeq ? [...steps.map(poseIndex), i] : null;
   const s = getSolved(i);
-  const to = { q:s.local, pos:s.pos, rc:s.roller.c, rq:s.roller.q, len:s.roller.len };
+  rollerMesh.visible = !s.roller.none;
+  if (seq.list) { seq.list.forEach(getSolved); seq.k = 0; seq.next = performance.now() + 900; }
+  const first = seq.list ? getSolved(seq.list[0]) : s;
+  const to = { q:first.local, pos:first.pos, rc:s.roller.c, rq:s.roller.q, len:s.roller.len };
   if (!started || instant) {
     anim.from = null; anim.to = to; anim.t = 1; applyFrame(to, null, 1);
   } else {
@@ -788,15 +856,17 @@ function setPoseIndex(i, instant) {
   }
   const bc = s.box.getCenter(new THREE.Vector3()), bs = s.box.getSize(new THREE.Vector3());
   mat.position.set(bc.x, 0.0005, bc.z); mat.scale.set(bs.x*1.5 + 0.8, bs.z*1.5 + 1.0, 1);
-  const cam = cameraFor(s);
+  const cam = cameraFor(s, POSES[i].camAz);   // camAz: 처음 보는 방향(기본 14°, 18은 등 뒤에서 깍지 낀 손이 보이게)
   if (!started || instant) { camera.position.copy(cam.pos); controls.target.copy(cam.target); camAnim.t = 1; }
   else { camAnim.fromP.copy(camera.position); camAnim.fromT.copy(controls.target); camAnim.toP.copy(cam.pos); camAnim.toT.copy(cam.target); camAnim.t = 0; camAnim.start = performance.now(); }
   controls.update();
   started = true;
   const m = MOVES[i];
+  if (m) {
   document.getElementById('v3-eff').textContent = m.eff;
   document.getElementById('v3-title').textContent = `${m.no}. ${m.name}`;
   document.getElementById('v3-how').textContent = m.how;
+  }
   document.querySelectorAll('#pick button').forEach((b, k) => b.setAttribute('aria-current', String(k === i)));
   if (!raf) loop();
 }
@@ -816,7 +886,12 @@ function loop() {
   raf = requestAnimationFrame(loop);
   // 자세·카메라 전환은 시간 기준으로 0.6~0.7초 동안 옮긴다
   const now = performance.now();
-  if (anim.t < 1) { anim.t = Math.min(1, (now - anim.start)/600); applyFrame(anim.to, anim.from, anim.t); }
+  if (anim.t < 1) { anim.t = Math.min(1, (now - anim.start)/(seq.list ? 900 : 600)); applyFrame(anim.to, anim.from, anim.t); }
+  else if (seq.list && now > seq.next) {
+    seq.k = (seq.k + 1) % seq.list.length;
+    goStep(seq.list[seq.k]);
+    seq.next = now + 900 + (seq.k === seq.list.length - 1 ? 2200 : seq.k === 0 ? 900 : 500);
+  }
   if (camAnim.t < 1) {
     camAnim.t = Math.min(1, (now - camAnim.start)/700); const e = ease(camAnim.t);
     camera.position.lerpVectors(camAnim.fromP, camAnim.toP, e); controls.target.lerpVectors(camAnim.fromT, camAnim.toT, e);
@@ -854,7 +929,7 @@ function warmUp() {
   if (next < 0) return;
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 30));
   idle(() => {
-    if (anim.t < 1 || !solved[idx]) { setTimeout(warmUp, 300); return; }  // 바뀌는 중에는 기다린다
+    if (anim.t < 1 || !solved[idx] || seq.list) { setTimeout(warmUp, 300); return; }  // 바뀌는 중에는 기다린다
     getSolved(next);
     const c = solved[idx];   // 계산하느라 바뀐 몸을 지금 자세로 되돌린다
     applyFrame({ q:c.local, pos:c.pos, rc:c.roller.c, rq:c.roller.q }, null, 1);

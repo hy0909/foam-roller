@@ -1,13 +1,13 @@
-# 폼롤러 3D 탭에 쓰는 만화 캐릭터형 여성 인체 모델(body.glb)을 만든다.
+# 폼롤러 3D 탭에 쓰는 여성 인체 모델(body.glb)을 만든다.
 # 실행: /Applications/Blender.app/Contents/MacOS/Blender -b --python tools/build_body.py
 # 필요: Blender 4.2 이상 + MPFB 확장(extensions.blender.org의 "mpfb").
 # 몸통·팔다리 형태, game_engine 리그와 가중치는 MakeHuman 에셋이고 CC0다.
 #
 # 만드는 순서
-#  1) MakeHuman으로 마른 성인 여성 몸을 만들고 리그를 넣는다.
-#  2) 머리·손·발을 지우고, 이목구비 없는 달걀형 머리, 미튼형 손, 둥근 발을 붙인다.
-#  3) 전부 합쳐 복셀 리메시로 한 덩어리 메시를 만들고, 고르게 다듬어 근육·쇄골·무릎 굴곡을 없앤다.
-#  4) 원래 몸에서 뼈 가중치를 옮겨 오고, 옷 재질(크롭 탑, 하이웨이스트 레깅스)과 번 머리를 입힌다.
+#  1) MakeHuman으로 마른 성인 여성 몸을 만들고, 얼굴 타깃으로 애니메이션 영화풍 얼굴형을 잡은 뒤 리그를 넣는다.
+#  2) 손·발을 지우고 미튼형 손, 바닥이 평평한 둥근 발을 붙인다.
+#  3) 전부 합쳐 복셀 리메시로 한 덩어리 메시를 만들고, 목 아래 몸을 고르게 다듬는다. 가슴은 꼭대기만 흐려 둥글게.
+#  4) 원래 몸에서 뼈 가중치를 옮겨 오고, 옷 재질(어깨끈 크롭 탑, 하이웨이스트 레깅스), 번 머리, 눈·눈썹·입을 입힌다.
 import bpy, bmesh, os, importlib, math
 from mathutils import Vector, Matrix
 from mathutils import kdtree
@@ -34,6 +34,17 @@ macro.update({"gender": 0.0, "age": 0.5, "muscle": 0.3, "weight": 0.32, "proport
 macro["race"] = {"asian": 0.5, "caucasian": 0.4, "african": 0.1}
 body = HumanService.create_human(mask_helpers=False, detailed_helpers=True, extra_vertex_groups=False,
                                  feet_on_ground=True, scale=0.1, macro_detail_dict=macro)
+# 애니메이션 영화풍 얼굴: 둥근 머리, 큰 눈, 작은 코·입·귀
+TD = os.path.join(os.path.dirname(importlib.import_module("bl_ext.blender_org.mpfb").__file__), "data", "targets")
+FACE = [("head/head-round", 0.6), ("eyes/l-eye-scale-incr", 1.0), ("eyes/r-eye-scale-incr", 1.0),
+        ("nose/nose-scale-horiz-decr", 0.5), ("nose/nose-scale-vert-decr", 0.6), ("nose/nose-scale-depth-decr", 0.5),
+        ("nose/nose-point-width-decr", 0.4), ("nose/nose-point-up", 0.4),
+        ("mouth/mouth-scale-horiz-decr", 0.45), ("ears/l-ear-scale-decr", 0.7), ("ears/r-ear-scale-decr", 0.7),
+        ("chin/chin-bones-decr", 0.3), ("cheek/l-cheek-volume-incr", 0.2), ("cheek/r-cheek-volume-incr", 0.2)]
+for name, w in FACE:
+    f = os.path.join(TD, name + ".target.gz")
+    if os.path.exists(f): TargetService.load_target(body, f, weight=w)
+    else: print("NO TARGET", name)
 TargetService.bake_targets(body)
 rig = HumanService.add_builtin_rig(body, "game_engine", import_weights=True)
 bones = {b.name: b for b in rig.data.bones}
@@ -298,8 +309,8 @@ def is_hair(c):
     if c.z < eye_z - 0.11 or (c - egg_c).length > 0.2: return False
     if any((c - e).length < 0.03 for e in ears): return False
     t = max(0.0, min(1.0, (c.y - hp_lo.y) / (hp_hi.y - hp_lo.y)))    # 0 이마 … 1 뒤통수
-    line = eye_z + 0.058 - 0.03 * (abs(c.x - egg_c.x) / EGG[0]) ** 2   # 이마 머리선(관자놀이 쪽이 낮다)
-    line = line * (1 - t) + (eye_z - 0.1) * t           # 뒤로 갈수록 목덜미까지 내려온다
+    line = eye_z + 0.075 - 0.035 * (abs(c.x - egg_c.x) / EGG[0]) ** 2   # 이마 머리선(관자놀이 쪽이 낮다)
+    line = line * (1 - t ** 1.3) + (eye_z - 0.1) * t ** 1.3           # 뒤로 갈수록 목덜미까지 내려온다
     return c.z > line
 hm = bmesh.new(); hm.from_mesh(me)
 hm.faces.ensure_lookup_table()
@@ -313,8 +324,8 @@ hm.normal_update()
 for v in hm.verts: v.co += v.normal * 0.006
 # 들쭉날쭉한 머리선만 살짝 고른다(경계 변이 꼭 두 개인 점만)
 edge = [v for v in hm.verts if v.is_boundary and sum(e.is_boundary for e in v.link_edges) == 2]
-for _ in range(4):
-    new = [v.co + 0.4 * (sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / 2 - v.co) for v in edge]
+for _ in range(12):
+    new = [v.co + 0.5 * (sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / 2 - v.co) for v in edge]
     for v, c in zip(edge, new): v.co = c
 hdata = bpy.data.meshes.new("hair"); hm.to_mesh(hdata); hm.free()
 hair = bpy.data.objects.new("hair", hdata); bpy.context.collection.objects.link(hair)
@@ -327,12 +338,105 @@ apply_mod(hair, sw)
 sol = hair.modifiers.new("thick", 'SOLIDIFY'); sol.thickness = 0.005; sol.offset = -1; sol.use_rim = True
 apply_mod(hair, sol)
 bun = ellipsoid("bun", Vector((egg_c.x, egg_c.y + 0.06, egg_c.z + EGG[2] + 0.005)), (0.05, 0.05, 0.046), segs=(40, 24))
-# 눈: 원래 눈 자리에 차분한 색의 둥근 눈꺼풀
-eye_objs = [ellipsoid("eye%d" % i_, c, (r * 0.92, r * 0.92, r * 0.92), None, (24, 16)) for i_, (c, r) in enumerate(eyes)]
+# 얼굴: 큰 눈(흰자·눈동자·하이라이트·위 속눈썹), 또렷한 눈썹, 입술색과 볼 홍조
+for k, c in [("eye", "#f6f2ec"), ("eye_iris", "#5a4038"), ("eye_pupil", "#231a18"), ("eye_hl", "#ffffff"),
+             ("eye_lash", "#2e2422"), ("eye_brow", "#5b4038"), ("eye_mouth", "#a0635c")]:
+    M[k] = make_mat(k, c, 0.6 if k in ("eye", "eye_iris", "eye_pupil", "eye_hl") else 0.9)
+FWD = Vector((0, -1, 0))
+def tube(name, pts, radii, flat=1.0, segs=8):
+    """점을 따라가는 가는 관(속눈썹·눈썹). flat<1이면 얼굴 쪽으로 납작하게."""
+    bm2 = bmesh.new(); rings = []
+    for k_, p in enumerate(pts):
+        t = (pts[min(k_ + 1, len(pts) - 1)] - pts[max(k_ - 1, 0)]).normalized()
+        n1 = t.cross(FWD).normalized(); n2 = t.cross(n1).normalized()
+        rings.append([bm2.verts.new(p + radii[k_] * (math.cos(a) * n1 + flat * math.sin(a) * n2))
+                      for a in (2 * math.pi * q / segs for q in range(segs))])
+    for a_, b_ in zip(rings, rings[1:]):
+        for q in range(segs): bm2.faces.new((a_[q], a_[(q + 1) % segs], b_[(q + 1) % segs], b_[q]))
+    for r_ in (rings[0], rings[-1][::-1]): bm2.faces.new(r_[::-1] if r_ is rings[0] else r_)
+    m_ = bpy.data.meshes.new(name); bm2.to_mesh(m_); bm2.free()
+    o_ = bpy.data.objects.new(name, m_); bpy.context.collection.objects.link(o_)
+    return o_
+def skin_hit(p, d=FWD):
+    ok, loc, nor, _ = body.ray_cast(p - d * 0.08, d, distance=0.2)
+    return (loc, nor) if ok else (None, None)
+mid_x = (eyes[0][0].x + eyes[1][0].x) / 2
+nose_tip = min((p for p in me.vertices if abs(p.co.x - mid_x) < 0.004 and eye_z - 0.06 < p.co.z < eye_z - 0.01), key=lambda v: v.co.y).co.copy()
+lip_z, best = nose_tip.z - 0.03, -1
+for q in range(40):                                        # 코끝 아래에서 가장 깊이 들어간 곳 = 입술 사이
+    z = nose_tip.z - 0.012 - 0.0008 * q
+    loc, _ = skin_hit(Vector((mid_x, nose_tip.y, z)))
+    if loc and loc.y > best and nose_tip.z - 0.038 < z < nose_tip.z - 0.024: best, lip_z = loc.y, z
+print("FACE nose", nose_tip, "lip_z", lip_z)
+face_objs = []
+for side, (c, r) in zip((1, -1), eyes):
+    R = r * 1.08
+    c = c + FWD * (R * 0.22)                          # 흰자가 더 보이게 살짝 앞으로
+    out = Vector((side, 0, 0))
+    look = (FWD + out * 0.08).normalized()
+    parts_ = [("eye", ellipsoid("sclera", c, (R, R, R), None, (32, 20))),
+              ("eye_iris", ellipsoid("iris", c + look * (R * 0.88), (R * 0.5, R * 0.2, R * 0.54), basis_from(look, out), (28, 14))),
+              ("eye_pupil", ellipsoid("pupil", c + look * (R * 0.97), (R * 0.26, R * 0.12, R * 0.28), basis_from(look, out), (20, 10))),
+              ("eye_hl", ellipsoid("hl", c + look * (R * 0.96) + Vector((side * 0.2 * R, 0, 0.22 * R)), (R * 0.11, R * 0.08, R * 0.11), None, (12, 8)))]
+    # 위 속눈썹: 흰자 위쪽 가장자리를 따라 바깥 끝이 살짝 올라가는 선
+    lash = []
+    for q in range(15):
+        th = -1.05 + 2.1 * q / 14                          # 안쪽(-) … 바깥(+)
+        el = 0.5 * math.cos(th * 1.1) + 0.1
+        d_ = Vector((side * math.sin(th) * math.cos(el), -math.cos(th) * math.cos(el), math.sin(el)))
+        p = c + d_ * R * 1.08
+        if th > 0.75: p.z += (th - 0.75) * R * 0.5
+        lash.append(p)
+    rads = [0.0006 + 0.0011 * math.sin(math.pi * (q / 14) ** 0.8) for q in range(15)]
+    parts_.append(("eye_lash", tube("lash", lash, rads, 0.6)))
+    # 눈썹: 눈 위 이마에 붙여 그린 도톰한 활 모양
+    brow = []
+    for q in range(13):
+        u = q / 12
+        x = c.x + side * (-0.45 + 1.5 * u) * R
+        z = c.z + R * (1.4 + 0.3 * math.sin(math.pi * min(1.0, u * 1.15)) - 0.15 * u)
+        loc, nor = skin_hit(Vector((x, c.y, z)))
+        if loc: brow.append(loc + nor * 0.0015)
+    rb = [0.0019 * (1.15 - 0.6 * (q / max(1, len(brow) - 1)) ** 1.5) for q in range(len(brow))]
+    if len(brow) > 3: parts_.append(("eye_brow", tube("brow", brow, rb, 0.45)))
+    if side == 1:                                       # 입: 살짝 웃는 가는 선
+        mouth = []
+        for q in range(11):
+            u = q / 10 * 2 - 1
+            loc, nor = skin_hit(Vector((mid_x + u * 0.011, c.y, lip_z + 0.0025 * u * u)))
+            if loc: mouth.append(loc + nor * 0.0006)
+        if len(mouth) > 3: parts_.append(("eye_mouth", tube("mouth", mouth, [0.0007 * (1 - 0.5 * abs(q / (len(mouth) - 1) * 2 - 1)) for q in range(len(mouth))], 0.5)))
+    for k, o_ in parts_:
+        o_.data.materials.append(M[k])
+        for f in o_.data.polygons: f.use_smooth = True
+        face_objs.append(o_)
+eye_objs = face_objs
 for o in (hair, bun, *eye_objs):
-    o.data.materials.append(M["eye"] if o in eye_objs else M["hair"])
+    if not o.data.materials: o.data.materials.append(M["hair"])
     for f in o.data.polygons: f.use_smooth = True
     g = o.vertex_groups.new(name="head"); g.add([v.index for v in o.data.vertices], 1.0, 'REPLACE')
+# 입술색과 볼 홍조는 정점 색으로 부드럽게 번지게 칠한다(나머지는 흰색 = 원래 색)
+cheeks = []
+for side, (c, r) in zip((1, -1), eyes):
+    loc, _ = skin_hit(Vector((c.x + side * 0.006, c.y, c.z - 0.03)))
+    if loc: cheeks.append(loc)
+col = me.color_attributes.new("Color", 'FLOAT_COLOR', 'POINT')
+LIP, BLUSH = (0.86, 0.55, 0.55), (1.0, 0.74, 0.70)
+for v in me.vertices:
+    rgb = [1.0, 1.0, 1.0]
+    dx, dz = (v.co.x - mid_x) / 0.015, (v.co.z - lip_z) / 0.0075
+    if v.co.y < nose_tip.y + 0.03:
+        w = max(0.0, 1.0 - (dx * dx + dz * dz)) ** 0.35 * 0.8
+        rgb = [a + (b - a) * w for a, b in zip(rgb, LIP)]
+        for ch in cheeks:
+            d = (v.co - ch).length
+            w = math.exp(-d * d / (2 * 0.011 ** 2)) * 0.75
+            rgb = [a + (b - a) * w for a, b in zip(rgb, BLUSH)]
+    col.data[v.index].color = (*rgb, 1.0)
+me.color_attributes.active_color = col
+for o in (hair, bun, *eye_objs):
+    c_ = o.data.color_attributes.new("Color", 'FLOAT_COLOR', 'POINT')
+    for d_ in c_.data: d_.color = (1, 1, 1, 1)
 
 # 합치고 리그에 연결
 activate(body)
@@ -350,5 +454,6 @@ bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True,
                           export_animations=False, export_morph=False, export_apply=False,
                           export_yup=True, export_materials='EXPORT', export_texcoords=False,
                           export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
-                          export_draco_position_quantization=14, export_draco_normal_quantization=10)
+                          export_draco_position_quantization=14, export_draco_normal_quantization=10,
+                          export_vertex_color='ACTIVE', export_all_vertex_colors=False)
 print("WROTE", OUT, len(body.data.vertices), "verts")
