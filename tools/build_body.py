@@ -1,232 +1,321 @@
-# 폼롤러 3D 탭에 쓰는 여성 인체 모델(body.glb)을 만든다.
+# 폼롤러 3D 탭에 쓰는 만화 캐릭터형 여성 인체 모델(body.glb)을 만든다.
 # 실행: /Applications/Blender.app/Contents/MacOS/Blender -b --python tools/build_body.py
 # 필요: Blender 4.2 이상 + MPFB 확장(extensions.blender.org의 "mpfb").
-# 기본 메시·체형 타깃·game_engine 리그와 가중치는 MakeHuman 에셋이고 CC0다.
-import bpy, bmesh, os, sys, importlib, math
-from mathutils import Vector
+# 몸통·팔다리 형태, game_engine 리그와 가중치는 MakeHuman 에셋이고 CC0다.
+#
+# 만드는 순서
+#  1) MakeHuman으로 마른 성인 여성 몸을 만들고 리그를 넣는다.
+#  2) 머리·손·발을 지우고, 이목구비 없는 달걀형 머리, 미튼형 손, 둥근 발을 붙인다.
+#  3) 전부 합쳐 복셀 리메시로 한 덩어리 메시를 만들고, 고르게 다듬어 근육·쇄골·무릎 굴곡을 없앤다.
+#  4) 원래 몸에서 뼈 가중치를 옮겨 오고, 옷 재질(크롭 탑, 하이웨이스트 레깅스)과 번 머리를 입힌다.
+import bpy, bmesh, os, importlib, math
+from mathutils import Vector, Matrix
+from mathutils import kdtree
 
-mpfb = importlib.import_module("bl_ext.blender_org.mpfb")
 HumanService = importlib.import_module("bl_ext.blender_org.mpfb.services.humanservice").HumanService
 TargetService = importlib.import_module("bl_ext.blender_org.mpfb.services.targetservice").TargetService
-
-def laplace(verts, iters, k):
-    # 이웃 평균 쪽으로 동시에 당기는 단순 라플라스 다듬기
-    vs = list(verts)
-    for _ in range(iters):
-        new = [v.co + k * (sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges) - v.co) for v in vs]
-        for v, c in zip(vs, new): v.co = c
-
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "body.glb")
 
-# 빈 장면에서 시작
+def activate(obj):
+    bpy.ops.object.mode_set(mode='OBJECT') if bpy.context.object and bpy.context.object.mode != 'OBJECT' else None
+    for o in bpy.context.view_layer.objects: o.select_set(o == obj)
+    bpy.context.view_layer.objects.active = obj
+def apply_mod(obj, mod):
+    activate(obj)
+    bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=0)
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
-# 1) 성인 여성 체형
+# 1) 마른 성인 여성 몸 + 리그
 macro = TargetService.get_default_macro_info_dict()
-macro.update({"gender": 0.0, "age": 0.5, "muscle": 0.58, "weight": 0.44, "proportions": 0.95,
-              "height": 0.45, "cupsize": 0.42, "firmness": 0.65})
-macro["race"] = {"asian": 0.6, "caucasian": 0.3, "african": 0.1}
+macro.update({"gender": 0.0, "age": 0.5, "muscle": 0.3, "weight": 0.32, "proportions": 1.0,
+              "height": 0.5, "cupsize": 0.0, "firmness": 1.0})
+macro["race"] = {"asian": 0.5, "caucasian": 0.4, "african": 0.1}
 body = HumanService.create_human(mask_helpers=False, detailed_helpers=True, extra_vertex_groups=False,
                                  feet_on_ground=True, scale=0.1, macro_detail_dict=macro)
 TargetService.bake_targets(body)
-
-# 2) game_engine 리그(골반, 척추 3마디, 목, 머리, 쇄골, 팔, 손가락, 다리, 발)
 rig = HumanService.add_builtin_rig(body, "game_engine", import_weights=True)
 bones = {b.name: b for b in rig.data.bones}
 def head_of(n): return rig.matrix_world @ bones[n].head_local
-
 me = body.data
-vg = {g.index: g.name for g in body.vertex_groups}
 
-# 눈 위치는 도우미 눈 메시의 가운데로 잡는다
-def group_center(name):
-    gi = body.vertex_groups[name].index
-    pts = [body.matrix_world @ v.co for v in me.vertices if any(g.group == gi and g.weight > 0.5 for g in v.groups)]
-    c = sum(pts, Vector()) / len(pts)
-    r = max((p - c).length for p in pts)
-    return c, r
-eyes = [group_center("helper-l-eye"), group_center("helper-r-eye")]
+ARM = ("upperarm", "lowerarm")
+HAND = ("hand", "thumb", "index", "middle", "ring", "pinky")
+FOOT = ("foot", "ball")
 
-# 3) 도우미 정점(옷 맞춤용 보조 메시)을 지운다
+# 2) 도우미 메시와 머리·손·발 정점을 지운다
 body_gi = body.vertex_groups["body"].index
-bm = bmesh.new(); bm.from_mesh(me)
-dl = bm.verts.layers.deform.active
-bm.verts.ensure_lookup_table()
-kill = [v for v in bm.verts if body_gi not in v[dl] or v[dl][body_gi] < 0.5]
+for g in list(body.vertex_groups):
+    if g.name not in bones and g.name != "body": body.vertex_groups.remove(g)
+vg = {g.index: g.name for g in body.vertex_groups}
+body_gi = body.vertex_groups["body"].index
+ankle_z = head_of("foot_l").z
+bm = bmesh.new(); bm.from_mesh(me); dl = bm.verts.layers.deform.active
+def dom(v):
+    best, w = "", 0
+    for gi, wt in v[dl].items():
+        if gi in vg and vg[gi] != "body" and wt > w: best, w = vg[gi], wt
+    return best
+head_pts = [v.co.copy() for v in bm.verts if body_gi in v[dl] and dom(v) == "head"]
+kill = [v for v in bm.verts if body_gi not in v[dl] or v[dl][body_gi] < 0.5
+        or dom(v) == "head" or dom(v).startswith(HAND)
+        or (dom(v).startswith(FOOT) and v.co.z < ankle_z + 0.01)]
 bmesh.ops.delete(bm, geom=kill, context='VERTS')
 bm.to_mesh(me); bm.free()
-# 리그 뼈가 아닌 정점 그룹은 지운다(내보낼 때 쓸모없음)
-for g in list(body.vertex_groups):
-    if g.name not in bones: body.vertex_groups.remove(g)
+body.vertex_groups.remove(body.vertex_groups["body"])
 vg = {g.index: g.name for g in body.vertex_groups}
 
-# 서브디비전 1단계를 실제 메시에 적용해 실루엣과 관절 굴곡을 매끈하게 한다(뼈 가중치도 함께 나뉜다)
-bpy.context.view_layer.objects.active = body
-for o in bpy.context.view_layer.objects: o.select_set(o == body)
-sub = body.modifiers.new("smooth", 'SUBSURF'); sub.levels = 1; sub.render_levels = 1; sub.quality = 3
-bpy.ops.object.modifier_move_to_index(modifier="smooth", index=0)
-bpy.ops.object.modifier_apply(modifier="smooth")
-me = body.data
+# 원래 몸(머리·손·발 뺀 것)을 가중치 원본으로 남겨 둔다
+src = body.copy(); src.data = body.data.copy(); src.name = "weights_src"
+bpy.context.collection.objects.link(src)
+for m_ in list(src.modifiers): src.modifiers.remove(m_)
 
-# 4) 재질: 피부 / 크롭 탑 / 하이웨이스트 레깅스
+def ellipsoid(name, center, radii, axes=None, segs=(48, 32), taper=None):
+    """center에 놓인 타원체. axes는 (x, y, z) 방향 벡터 세 개, taper(z)는 높이별 가로 배율."""
+    bm2 = bmesh.new()
+    bmesh.ops.create_uvsphere(bm2, u_segments=segs[0], v_segments=segs[1], radius=1.0)
+    for v in bm2.verts:
+        x, y, z = v.co
+        k = taper(z) if taper else 1.0
+        v.co = Vector((x * radii[0] * k, y * radii[1] * k, z * radii[2]))
+    if axes:
+        R = Matrix((axes[0], axes[1], axes[2])).transposed()
+        for v in bm2.verts: v.co = R @ v.co
+    for v in bm2.verts: v.co += center
+    m = bpy.data.meshes.new(name); bm2.to_mesh(m); bm2.free()
+    o = bpy.data.objects.new(name, m); bpy.context.collection.objects.link(o)
+    return o
+def basis_from(fwd, side_hint):
+    y = fwd.normalized(); x = (side_hint - y * side_hint.dot(y)).normalized(); z = x.cross(y)
+    return (x, y, z)
+
+# 달걀형 머리: 지운 머리보다 조금 크게(약 6.7등신), 아래쪽은 좁게
+hp_lo = Vector((min(p.x for p in head_pts), min(p.y for p in head_pts), min(p.z for p in head_pts)))
+hp_hi = Vector((max(p.x for p in head_pts), max(p.y for p in head_pts), max(p.z for p in head_pts)))
+egg_c = (hp_lo + hp_hi) / 2; egg_c.z = hp_hi.z - 0.118; egg_c.y += 0.004
+EGG = (0.084, 0.098, 0.122)
+egg = ellipsoid("egg", egg_c, EGG, taper=lambda z: 1.0 - 0.2 * max(0.0, -z) ** 1.5)
+parts = [egg]
+# 미튼형 손: 손가락이 붙은 납작한 덩어리 + 엄지
+for s in ("l", "r"):
+    wr = head_of("hand_" + s); mid = head_of("middle_01_" + s)
+    across = head_of("index_01_" + s) - head_of("pinky_01_" + s)
+    ax = basis_from(mid - wr, across)
+    parts.append(ellipsoid("mitt_" + s, wr + (mid - wr).normalized() * 0.062, (0.038, 0.078, 0.019), ax, (32, 24)))
+    t1, t3 = head_of("thumb_01_" + s), head_of("thumb_03_" + s)
+    tax = basis_from(t3 - t1, ax[0])
+    parts.append(ellipsoid("thumb_" + s, (t1 + t3) / 2, (0.013, 0.033, 0.013), tax, (20, 14)))
+# 둥근 발: 뒤꿈치부터 발끝까지 하나의 둥근 덩어리
+for s in ("l", "r"):
+    an = head_of("foot_" + s); ba = head_of("ball_" + s)
+    d = Vector((ba.x - an.x, ba.y - an.y, 0)).normalized()
+    side = Vector((-d.y, d.x, 0))
+    c = Vector((an.x, an.y, 0)) + d * 0.035; c.z = 0.045
+    # 뒤꿈치 쪽은 높고 발끝 쪽은 낮은 둥근 신발 모양
+    f = ellipsoid("foot_" + s, Vector(), (0.04, 0.098, 0.05), None, (32, 20))
+    for v in f.data.vertices:
+        t = v.co.y / 0.098                                  # -1 뒤꿈치 … 1 발끝
+        v.co.z = v.co.z * (1.0 - 0.35 * max(0.0, t)) - 0.012 * max(0.0, t)
+    for v in f.data.vertices: v.co = Matrix((side, d, Vector((0, 0, 1)))).transposed() @ v.co + c
+    lowest = min(v.co.z for v in f.data.vertices)
+    for v in f.data.vertices: v.co.z -= lowest - 0.001
+    parts.append(f)
+# 다리 끝(발목)이 발에 묻히도록 짧은 원기둥을 이어 준다
+for s in ("l", "r"):
+    an = head_of("foot_" + s)
+    parts.append(ellipsoid("ankle_" + s, Vector((an.x, an.y, ankle_z)), (0.033, 0.035, 0.06), None, (24, 16)))
+
+# 3) 합쳐서 복셀 리메시 → 한 덩어리
+for p in parts: p.parent = None
+activate(body)
+for m_ in list(body.modifiers): body.modifiers.remove(m_)
+for o in [body] + parts: o.select_set(True)
+bpy.context.view_layer.objects.active = body
+bpy.ops.object.join()
+rm = body.modifiers.new("remesh", 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.0045; rm.adaptivity = 0.0
+apply_mod(body, rm)
+# 고르게 다듬기: 촘촘함이 일정한 메시라 어디서나 같은 정도로 펴진다(부피는 지킨다)
+ls = body.modifiers.new("soft", 'LAPLACIANSMOOTH'); ls.iterations = 12; ls.lambda_factor = 1.0
+ls.use_volume_preserve = True; ls.use_normalized = True
+apply_mod(body, ls)
+sm = body.modifiers.new("soft2", 'SMOOTH'); sm.factor = 0.6; sm.iterations = 6
+apply_mod(body, sm)
+dec = body.modifiers.new("dec", 'DECIMATE'); dec.ratio = 0.35
+apply_mod(body, dec)
+me = body.data
+print("REMESHED", len(me.vertices))
+# 가슴: 앞쪽 깊이를 반경 2cm 가우스로 흐려 돌기 없는 낮은 돔 하나로 만든다
+bm = bmesh.new(); bm.from_mesh(me); bm.normal_update()
+c_lo, c_hi, c_y = head_of("spine_03").z - 0.02, head_of("upperarm_l").z, head_of("spine_03").y
+chest = [v for v in bm.verts if c_lo < v.co.z < c_hi and v.co.y < c_y and abs(v.co.x) < 0.16]
+kd = kdtree.KDTree(len(chest))
+for i_, v in enumerate(chest): kd.insert(Vector((v.co.x, 0, v.co.z)), i_)
+kd.balance()
+def avg_n(v):
+    acc = Vector()
+    for (_, i_, _) in kd.find_range(Vector((v.co.x, 0, v.co.z)), 0.03): acc += chest[i_].normal
+    return acc.normalized()
+# 좌우 가슴 꼭대기(가장 앞으로 나온 점)를 중심으로 둥글게 약해지는 가중치
+tips = [min((v for v in chest if v.co.x * sg > 0.03), key=lambda v: v.co.y).co.copy() for sg in (1, -1)]
+def w_of(v):
+    r = min(math.hypot(v.co.x - t.x, v.co.z - t.z) for t in tips)
+    return max(0.0, min(1.0, (0.085 - r) / 0.04))
+wts = [w_of(v) for v in chest]
+sig = 0.016
+for _ in range(2):
+    ys = [v.co.y for v in chest]; new = []
+    for v in chest:
+        tw = ty = 0.0
+        for (_, i_, d) in kd.find_range(Vector((v.co.x, 0, v.co.z)), sig * 2.5):
+            w = math.exp(-d * d / (2 * sig * sig)); tw += w; ty += w * ys[i_]
+        new.append(ty / tw)
+    for v, y, w in zip(chest, new, wts):
+        v.co.y += 0.9 * w * (y - v.co.y)
+# 돔 높이를 조금 낮춘다(앞으로 나온 정도를 30% 줄임)
+base_y = sorted(v.co.y for v in chest)[int(len(chest) * 0.6)]
+for v, w in zip(chest, wts):
+    if v.co.y < base_y: v.co.y += 0.3 * w * (base_y - v.co.y)
+for _ in range(6):   # 남은 잔물결을 이웃 평균으로 고른다(리메시 덕분에 촘촘함이 고르다)
+    new = [v.co + 0.5 * w * (sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges) - v.co) for v, w in zip(chest, wts)]
+    for v, c in zip(chest, new): v.co = c
+bm.to_mesh(me); bm.free()
+
+# 4) 뼈 가중치 옮기기: 몸은 원래 메시에서, 새로 붙인 머리·손·발은 해당 뼈에 통째로
+for g in list(body.vertex_groups): body.vertex_groups.remove(g)
+dt = body.modifiers.new("wt", 'DATA_TRANSFER'); dt.object = src
+dt.use_vert_data = True; dt.data_types_verts = {'VGROUP_WEIGHTS'}; dt.vert_mapping = 'POLYINTERP_NEAREST'
+dt.layers_vgroup_select_src = 'ALL'; dt.layers_vgroup_select_dst = 'NAME'
+activate(body)
+bpy.ops.object.datalayout_transfer(modifier="wt")
+apply_mod(body, dt)
+groups = {g.name: g for g in body.vertex_groups}
+for n in bones:
+    if n not in groups: groups[n] = body.vertex_groups.new(name=n)
+gname = {g.index: g.name for g in body.vertex_groups}
+def dom_v(v):
+    best, w = "", 0
+    for g in v.groups:
+        if g.weight > w: best, w = gname.get(g.group, ""), g.weight
+    return best
+def set_rigid(pred, bone, allow=None):
+    idx = [v.index for v in me.vertices if pred(v.co) and (allow is None or dom_v(v).startswith(allow) or dom_v(v) == "")]
+    for g in body.vertex_groups: g.remove(idx)
+    groups[bone].add(idx, 1.0, 'REPLACE')
+    return len(idx)
+# 머리: 목 위쪽 달걀 부분, 목과 만나는 곳은 부드럽게 섞는다
+neck_top = egg_c.z - EGG[2] * 0.55
+def in_egg(p, grow=1.08):
+    q = p - egg_c
+    return (q.x / (EGG[0] * grow)) ** 2 + (q.y / (EGG[1] * grow)) ** 2 + (q.z / (EGG[2] * grow)) ** 2 < 1.0
+set_rigid(lambda p: in_egg(p) and p.z > neck_top, "head")
+for v in me.vertices:   # 목-머리 사이 섞기
+    if not in_egg(v.co) and neck_top - 0.03 < v.co.z <= neck_top + 0.02 and abs(v.co.x - egg_c.x) < 0.07:
+        t = (v.co.z - (neck_top - 0.03)) / 0.05
+        for g in body.vertex_groups:
+            try: w = g.weight(v.index)
+            except RuntimeError: continue
+            g.add([v.index], w * (1 - t), 'REPLACE')
+        groups["head"].add([v.index], t, 'ADD')
+for s in ("l", "r"):
+    wr = head_of("hand_" + s)
+    sgn = 1 if s == "l" else -1
+    forearm_dir = (wr - head_of("lowerarm_" + s)).normalized()
+    set_rigid(lambda p: (p - wr).dot(forearm_dir) > 0.008 and (p - wr).length < 0.2 and p.x * sgn > 0, "hand_" + s,
+              ("lowerarm_" + s, "hand_" + s, "thumb", "index", "middle", "ring", "pinky"))
+    an = head_of("foot_" + s)
+    set_rigid(lambda p: p.z < ankle_z - 0.01 and (Vector((p.x, p.y, 0)) - Vector((an.x, an.y, 0))).length < 0.2 and p.x * sgn > 0, "foot_" + s,
+              ("calf_" + s, "foot_" + s, "ball_" + s))
+bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+bpy.ops.object.vertex_group_limit_total(limit=4)
+bpy.ops.object.vertex_group_normalize_all(lock_active=False)
+vg = {g.index: g.name for g in body.vertex_groups}
+
+# 5) 재질: 피부 / 크롭 탑 / 하이웨이스트 레깅스 (경계 높이에서 수평으로 잘라 곧게)
 def srgb(h):
     h = h.lstrip('#'); c = [int(h[i:i+2], 16)/255 for i in (0, 2, 4)]
     return [x/12.92 if x <= 0.04045 else ((x+0.055)/1.055)**2.4 for x in c] + [1]
-def make_mat(name, hexcol, rough=0.85):
-    m = bpy.data.materials.new(name); m.use_nodes = True
+def make_mat(name, hexcol, rough=0.88):
+    m = bpy.data.materials.new(name)
+    try: m.use_nodes = True
+    except Exception: pass
     p = m.node_tree.nodes["Principled BSDF"]
     p.inputs["Base Color"].default_value = srgb(hexcol)
     p.inputs["Roughness"].default_value = rough
     p.inputs["Metallic"].default_value = 0.0
     if "Specular IOR Level" in p.inputs: p.inputs["Specular IOR Level"].default_value = 0.2
     return m
-M = {k: make_mat(k, c) for k, c in [("skin", "#f2cbb5"), ("top", "#b6ceb2"), ("legging", "#8ea3c0"),
-                                     ("hair", "#7a5d55"), ("eye", "#d9a993")]}
+M = {k: make_mat(k, c) for k, c in [("skin", "#f2cbb5"), ("top", "#b6ceb2"), ("legging", "#8ea3c0"), ("hair", "#7a5d55")]}
+me.materials.clear()
 for k in ("skin", "top", "legging"): me.materials.append(M[k])
-
-ARM = ("upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")
-waist_z = head_of("spine_02").z - 0.01           # 배꼽 조금 아래: 레깅스 윗선
-top_low = head_of("spine_03").z + 0.03            # 가슴 아래: 크롭 탑 아랫선
-top_high = head_of("upperarm_l").z - 0.05          # 겨드랑이 높이: 크롭 탑 윗선
-ankle_z = head_of("foot_l").z + 0.03
-def dominant_bm(v, dl):
+waist_z = head_of("spine_02").z - 0.012
+top_low = head_of("spine_03").z + 0.03
+top_high = head_of("upperarm_l").z - 0.05
+leg_end = ankle_z + 0.035
+bm = bmesh.new(); bm.from_mesh(me)
+for z in (waist_z, top_low, top_high, leg_end):
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, 1))
+dl = bm.verts.layers.deform.active
+def dom_bm(v):
     best, w = "", 0
     for gi, wt in v[dl].items():
-        if wt > w and gi in vg: best, w = vg[gi], wt
+        if gi in vg and wt > w: best, w = vg[gi], wt
     return best
-# 경계 높이마다 메시를 수평으로 잘라 옷 경계선을 매끈하게 만든다
-bm = bmesh.new(); bm.from_mesh(me)
-for z in (waist_z, top_low, top_high, ankle_z):
-    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-    bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(0, 0, z), plane_no=(0, 0, 1))
-dl = bm.verts.layers.deform.active
 for f in bm.faces:
-    c = f.calc_center_median(); z = c.z
-    doms = [dominant_bm(v, dl) for v in f.verts]
-    arm = sum(d.startswith(ARM) for d in doms) > len(doms) / 2
-    if arm or z <= ankle_z: f.material_index = 0
+    z = f.calc_center_median().z
+    doms = [dom_bm(v) for v in f.verts]
+    arm = sum(d.startswith(ARM + HAND) for d in doms) > len(doms) / 2
+    if arm or z <= leg_end: f.material_index = 0
     elif z < waist_z: f.material_index = 2
     elif top_low < z < top_high: f.material_index = 1
     else: f.material_index = 0
     f.smooth = True
-# 크롭 탑 안쪽 가슴은 매끈하게 눌러 스포츠 탑처럼 보이게 한다
-top_verts = [v for v in bm.verts if top_low + 0.004 < v.co.z < top_high - 0.004 and v.co.y < head_of("spine_03").y
-             and not dominant_bm(v, dl).startswith(ARM)]
-# 가슴 앞쪽 깊이(y)를 1.2cm 반경으로 흐리게 해 작은 돌기를 없앤다. 정점이 아주 촘촘한 곳도 거리 기준이라 고르게 펴진다
-from mathutils import kdtree
-kd = kdtree.KDTree(len(top_verts))
-for n_, v in enumerate(top_verts): kd.insert(Vector((v.co.x, 0, v.co.z)), n_)
-kd.balance()
-sig = 0.012
-bm.normal_update()
-def _avg_n(v):
-    acc = Vector()
-    for (co, n_, d) in kd.find_range(Vector((v.co.x, 0, v.co.z)), 0.025): acc += top_verts[n_].normal
-    return acc.normalized()
-frontness = [max(0.0, min(1.0, (-_avg_n(v).y - 0.45) / 0.35)) for v in top_verts]
-for _ in range(2):
-    ys = [v.co.y for v in top_verts]
-    new = []
-    for v in top_verts:
-        tw = ty = 0.0
-        for (co, n_, d) in kd.find_range(Vector((v.co.x, 0, v.co.z)), sig * 2.5):
-            w = math.exp(-d * d / (2 * sig * sig)); tw += w; ty += w * ys[n_]
-        new.append(ty / tw)
-    # 띠 가장자리 가까이는 덜 바꿔 경계선이 그대로 이어지게 한다
-    for v, y, fr in zip(top_verts, new, frontness):
-        edge = min(v.co.z - top_low, top_high - v.co.z)
-        a = max(0.0, min(1.0, (edge - 0.004) / 0.015)) * fr
-        v.co.y = v.co.y + a * (y - v.co.y)
 bm.to_mesh(me); bm.free()
 
-def dominant(v):
-    best, w = None, 0
-    for g in v.groups:
-        if g.weight > w and g.group in vg: best, w = vg[g.group], g.weight
-    return best or ""
-
-# 얼굴 이목구비를 살짝 눌러 단순하게 만든다(눈 자리는 그대로)
-bm = bmesh.new(); bm.from_mesh(me); dl = bm.verts.layers.deform.active
-hc = head_of("head")
-face_v = [v for v in bm.verts if dominant_bm(v, dl) == "head" and v.co.y < hc.y - 0.05
-          and all((v.co - e[0]).length > e[1] * 1.6 for e in eyes)]
-laplace(face_v, 6, 0.5)
-bm.to_mesh(me); bm.free()
-
-# 5) 머리카락: 머리를 감싸는 구를 두피에 감아 붙이고, 비스듬한 면으로 머리선을 자른 매끈한 덮개
-head_c = head_of("head")
-eye_z = (eyes[0][0].z + eyes[1][0].z) / 2
-hv = [body.matrix_world @ v.co for v in me.vertices if dominant(v) == "head"]
-lo = Vector((min(p.x for p in hv), min(p.y for p in hv), min(p.z for p in hv)))
-hi = Vector((max(p.x for p in hv), max(p.y for p in hv), max(p.z for p in hv)))
-hc = (lo + hi) / 2; hc.z = max(hc.z, eye_z)
-bpy.ops.mesh.primitive_uv_sphere_add(segments=72, ring_count=48, radius=1, location=hc)
-hair = bpy.context.active_object; hair.name = "hair"
-hair.scale = ((hi.x - lo.x) * 0.62, (hi.y - lo.y) * 0.62, (hi.z - hc.z) * 1.15)
-bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-# 머리선: 앞은 눈썹 위, 옆은 귀 윗부분, 뒤는 목덜미 위를 지나는 비스듬한 면 아래를 지운다
-front = Vector((0, lo.y, eye_z + 0.05)); back = Vector((0, hi.y, eye_z - 0.055))
+# 6) 번 머리: 달걀 머리 위에 얇게 덮이는 머리카락 + 둥근 번
+front_y = egg_c.y - EGG[1]; back_y = egg_c.y + EGG[1]
+hair = ellipsoid("hair", egg_c + Vector((0, 0.004, 0.006)), (EGG[0] + 0.009, EGG[1] + 0.009, EGG[2] + 0.009),
+                 taper=lambda z: 1.0 - 0.2 * max(0.0, -z) ** 1.5, segs=(64, 40))
+front = Vector((0, front_y, egg_c.z + 0.035)); back = Vector((0, back_y, egg_c.z - 0.055))
 n = (back - front).cross(Vector((1, 0, 0))).normalized()
 if n.z < 0: n = -n
 bm = bmesh.new(); bm.from_mesh(hair.data)
-bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=front - hair.location,
-                       plane_no=n, clear_inner=True)
+# 머리선: 가운데 이마는 높고 관자놀이로 갈수록 내려오는 둥근 선
+kill = [v for v in bm.verts if (v.co - front).dot(n) < -0.035 * ((v.co.x - egg_c.x) / EGG[0]) ** 2]
+bmesh.ops.delete(bm, geom=kill, context='VERTS')
+edge = [v for v in bm.verts if v.is_boundary]
+for _ in range(12):
+    new = [v.co + 0.5 * (sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / 2 - v.co) for v in edge]
+    for v, c in zip(edge, new): v.co = c
 bm.to_mesh(hair.data); bm.free()
-def wrap(obj, mode, offset):
-    bpy.context.view_layer.objects.active = obj
-    for o in bpy.context.view_layer.objects: o.select_set(o == obj)
-    sw = obj.modifiers.new("wrap", 'SHRINKWRAP'); sw.target = body
-    sw.wrap_method = 'NEAREST_SURFACEPOINT'; sw.wrap_mode = mode; sw.offset = offset
-    bpy.ops.object.modifier_apply(modifier="wrap")
-wrap(hair, 'ON_SURFACE', 0.012)
-bm = bmesh.new(); bm.from_mesh(hair.data)
-laplace(bm.verts, 8, 0.5)                                  # 귀·이목구비 자국을 지운다
-laplace([v for v in bm.verts if v.is_boundary], 10, 0.5)   # 머리선을 고르게
-bm.to_mesh(hair.data); bm.free()
-wrap(hair, 'OUTSIDE_SURFACE', 0.009)                        # 파고든 곳만 밖으로
-bm = bmesh.new(); bm.from_mesh(hair.data)
-laplace([v for v in bm.verts if v.is_boundary], 30, 0.5)   # 감아 붙이며 생긴 머리선 굴곡을 다시 고른다
-laplace(bm.verts, 2, 0.4)
-bm.to_mesh(hair.data); bm.free()
-sol = hair.modifiers.new("thick", 'SOLIDIFY'); sol.thickness = 0.006; sol.offset = -1
-bpy.ops.object.modifier_apply(modifier="thick")
-for f in hair.data.polygons: f.use_smooth = True
-hair.data.materials.clear(); hair.data.materials.append(M["hair"])
-g = hair.vertex_groups.new(name="head"); g.add([v.index for v in hair.data.vertices], 1.0, 'REPLACE')
+# 다 만든 몸의 머리 표면에 감아 붙여, 머리선이 피부 위에 고르게 앉게 한다
+activate(hair)
+sw = hair.modifiers.new("wrap", 'SHRINKWRAP'); sw.target = body
+sw.wrap_method = 'NEAREST_SURFACEPOINT'; sw.wrap_mode = 'ON_SURFACE'; sw.offset = 0.005
+apply_mod(hair, sw)
+sol = hair.modifiers.new("thick", 'SOLIDIFY'); sol.thickness = 0.004; sol.offset = -1; sol.use_rim = True
+apply_mod(hair, sol)
+bun = ellipsoid("bun", Vector((egg_c.x, egg_c.y + 0.06, egg_c.z + EGG[2] + 0.005)), (0.05, 0.05, 0.046), segs=(40, 24))
+for o in (hair, bun):
+    o.data.materials.append(M["hair"])
+    for f in o.data.polygons: f.use_smooth = True
+    g = o.vertex_groups.new(name="head"); g.add([v.index for v in o.data.vertices], 1.0, 'REPLACE')
 
-def add_sphere(name, center, radius, scale, mat, bone):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=20, radius=radius, location=center)
-    s = bpy.context.active_object; s.name = name; s.scale = scale
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    for f in s.data.polygons: f.use_smooth = True
-    s.data.materials.append(mat)
-    g = s.vertex_groups.new(name=bone); g.add([v.index for v in s.data.vertices], 1.0, 'REPLACE')
-    return s
-top_z = max((body.matrix_world @ v.co).z for v in me.vertices)
-bun = add_sphere("bun", Vector((head_c.x, head_c.y + 0.07, top_z - 0.005)), 0.05, (1, 1, 0.92), M["hair"], "head")
-eye_objs = [add_sphere("eye", c, r * 0.92, (1, 1, 1), M["eye"], "head") for c, r in eyes]
-
-# 머리카락·번·눈을 몸 메시에 합쳐 하나의 스킨드 메시로 만든다
-for o in bpy.context.view_layer.objects: o.select_set(o in [body, hair, bun] + eye_objs)
-bpy.context.view_layer.objects.active = body
+# 합치고 리그에 연결
+activate(body)
+for o in (hair, bun): o.select_set(True)
 bpy.ops.object.join()
-for m_ in list(body.modifiers):
-    if m_.type != 'ARMATURE': body.modifiers.remove(m_)
-if not any(m_.type == 'ARMATURE' for m_ in body.modifiers):
-    am = body.modifiers.new("rig", 'ARMATURE'); am.object = rig
-
-body.name = "body"; rig.name = "rig"
-# 사용자 지정 법선이 남아 있으면 매끈하게 다듬은 모양 대신 옛 음영이 보인다. 지우고 다시 계산하게 한다
-bpy.context.view_layer.objects.active = body
-for o in bpy.context.view_layer.objects: o.select_set(o == body)
+for m_ in list(body.modifiers): body.modifiers.remove(m_)
+am = body.modifiers.new("rig", 'ARMATURE'); am.object = rig
 if body.data.has_custom_normals: bpy.ops.mesh.customdata_custom_splitnormals_clear()
-print("CUSTOM_NORMALS_LEFT", body.data.has_custom_normals)
+body.name = "body"; rig.name = "rig"
+bpy.data.objects.remove(src, do_unlink=True)
 
-# 5) 내보내기
+# 7) 내보내기(Draco 압축)
 for o in bpy.context.view_layer.objects: o.select_set(o in (body, rig))
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_skins=True,
                           export_animations=False, export_morph=False, export_apply=False,
                           export_yup=True, export_materials='EXPORT', export_texcoords=False,
                           export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=7,
                           export_draco_position_quantization=14, export_draco_normal_quantization=10)
-print("WROTE", OUT, len(me.vertices), "verts")
+print("WROTE", OUT, len(body.data.vertices), "verts")
