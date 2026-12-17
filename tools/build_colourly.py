@@ -87,6 +87,9 @@ for isl in islands:
     zc = sum(f.calc_center_median().z for f in isl) / len(isl)
     if zc < 1.15: kill += isl
 bmesh.ops.delete(bm, geom=kill, context='FACES')
+bm.normal_update()
+for v in bm.verts:   # 팔을 들어도 피부가 탑을 뚫고 나오지 않게 살짝 띄운다
+    v.co += v.normal * 0.004
 bm.to_mesh(clothes.data); bm.free()
 print('clothes islands', len(islands), 'removed faces', len(kill))
 
@@ -121,6 +124,17 @@ dg = bpy.context.evaluated_depsgraph_get()
 bvh = BVHTree.FromObject(body, dg)                  # 쉬는 자세 몸 표면
 ZC, ZLOW = 1.655, 1.50                              # 이 높이 아래 머리카락을 끌어올린다
 me = hair.data
+moved = []
+# 번 머리는 머리카락을 뒤로 바짝 묶는다: 앞머리를 뺀 윗머리·뒷머리는 두피에 가깝게 눌러 부피를 줄인다(누웠을 때 머리가 뜨지 않게)
+for v in me.vertices:
+    p = v.co
+    if p.z < ZC + 0.03 or (p.y < HC.y - 0.02 and p.z < 1.75):
+        continue
+    loc, nrm, _, dist = bvh.find_nearest(p)
+    if loc is None or dist < 0.004: continue
+    back = min(1.0, max(0.0, (p.y - (HC.y - 0.02)) / 0.06))   # 뒤쪽일수록 더 바짝
+    off = 0.004 + dist * (0.55 - 0.35 * back)
+    v.co = p.lerp(loc + nrm * off, 1.0)
 for v in me.vertices:
     p = v.co.copy()
     if p.z >= ZC + 0.03:
@@ -128,21 +142,46 @@ for v in me.vertices:
     t = min(1.0, max(0.0, (ZC + 0.03 - p.z) / 0.03))   # 0(그대로)→1(완전히 끌어올림)
     q = p.copy()
     if p.z < ZC:
-        q.z = ZC - (ZC - p.z) * 0.28
+        q.z = ZC - (ZC - p.z) * 0.22
     hit = bvh.find_nearest(q)
     if hit[0] is not None:
         loc, nrm, _, dist = hit
-        off = 0.005 + min(dist, 0.06) * 0.06
+        off = 0.004 + min(dist, 0.06) * 0.04
         q = loc + nrm * off
     v.co = p.lerp(q, t)
+    if t > 0.3: moved.append(v.index)
+# 끌어올린 머리카락 끝이 삐죽하지 않게 고르게 펴고, 두피 안으로 들어간 점은 다시 밖으로 민다
+bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+mv = [bm.verts[i] for i in moved]
+for _ in range(2):
+    bmesh.ops.smooth_vert(bm, verts=mv, factor=0.4, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+for v in mv:
+    loc, nrm, _, dist = bvh.find_nearest(v.co)
+    if loc is not None and (v.co - loc).dot(nrm) < 0.004:
+        v.co = loc + nrm * 0.004
+bm.to_mesh(me); bm.free()
+
+# 두피: 머리카락 사이로 피부가 비치지 않게 머리카락 밑 두피 면을 머리색으로 칠한다(귀와 얼굴은 뺀다)
+scalp_mat = bpy.data.materials.new('hair_scalp')
+body.data.materials.append(scalp_mat)
+n_scalp = 0
+for f in body.data.polygons:
+    vs = [body.data.vertices[i].co for i in f.vertices]
+    if min(v.z for v in vs) < 1.60: continue
+    c = sum((v for v in vs), Vector()) / len(vs)
+    ear = abs(c.x) > 0.068 and c.z < 1.69
+    if ear: continue
+    if c.y > 0.035 or c.z > 1.70 + max(0.0, -c.y) * 0.6:
+        f.material_index = 2; n_scalp += 1
+print('scalp faces', n_scalp)
 
 # 번: 뒤통수 위쪽에 납작한 공
 bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=1.0)
 bun = bpy.context.active_object; bun.name = 'model_bun'
 top = max((rig.matrix_world @ v.co).z for v in body.data.vertices)
-bun.scale = (0.058, 0.05, 0.05)
-bun.location = (0, HC.y + 0.075, top - 0.045)
-bun.rotation_euler = (math.radians(-35), 0, 0)
+bun.scale = (0.062, 0.054, 0.054)
+bun.location = (0, HC.y + 0.035, top - 0.012)   # 정수리 뒤쪽 위: 누워도 번이 바닥을 받치지 않게
+bun.rotation_euler = (math.radians(-55), 0, 0)
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 # 공을 머리 표면 밖으로 밀어 파묻히는 부분만 겹치게 둔다
 bun.data.materials.append(hair.data.materials[0])
@@ -218,6 +257,10 @@ def flat_material(mat, name, img):
 
 flat_material(skin_mat, 'skin', img_skin)
 flat_material(leg_mat, 'leggings', img_leg)
+scalp_mat.use_nodes = True
+_b = scalp_mat.node_tree.nodes.get('Principled BSDF')
+_b.inputs['Base Color'].default_value = (*[x ** 2.2 for x in srgb('#5e4334')], 1)   # 셰이더 색은 선형값
+_b.inputs['Roughness'].default_value = 0.9
 flat_material(clothes.data.materials[0], 'top', img_top)
 flat_material(hair.data.materials[0], 'hair', img_hair)
 flat_material(hair_x.data.materials[0], 'hair_extra', img_hx)

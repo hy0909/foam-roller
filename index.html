@@ -284,7 +284,7 @@ const POSES = [
     pel:88, ab:84, ch:84, hd:{u:72},
     rH:186, rK:-96, rA:{t:181, u:[0,1,0]},
     lH:-42, lK:-8, lA:-38,
-    lS:[0.45,-0.75,0.5], lE:[-0.55,-0.45,-0.7], rS:[0.45,-0.75,-0.5], rE:[-0.55,-0.45,0.7],
+    lS:[0.4,-0.75,0.55], lE:[-0.5,-0.6,-0.55], rS:[0.4,-0.75,-0.55], rE:[-0.5,-0.6,0.55],   // 손을 허리 옆에 얹고 팔꿈치는 뒤로
     floor:['rA','lA'], on:['lK'], roller:{at:'lK', t:0.72, axis:'z', len:0.42},
     fit:['y','lH','lK','lA','rot'] },
   { no:'02', view:'R',
@@ -295,7 +295,7 @@ const POSES = [
     floor:['pelvis','lW','rW'], on:['lK','rK'], roller:{at:'lK', t:0.45, axis:'z', len:0.42, z:0},
     fit:['y','lH+rH','lS+rS','rot'] },
   { no:'03', view:'R',
-    pel:2, ab:-3, ch:-8, hd:{u:-40},
+    pel:2, ab:-3, ch:-8, hd:{u:-22},
     lS:-90, lE:-90, lW:{d:0, p:[0,-1,0]}, rS:-90, rE:-90, rW:{d:0, p:[0,-1,0]},
     lH:-86, lK:170, lA:{t:160}, rH:-86, rK:170, rA:{t:160},
     floor:['lW','rW'], on:['lK','rK'], roller:{at:'lK', t:0.12, axis:'z', len:0.42, z:0},
@@ -312,7 +312,7 @@ const POSES = [
     lS:-95, lE:-95, lW:{d:0, p:[0,-1,0]}, rS:-95, rE:-95, rW:{d:0, p:[0,-1,0]},
     lH:202, lK:202, rH:202, rK:202, lA:{t:-95}, rA:{t:-95},
     floor:['lW','rW','lA','rA'], on:['lH','rH'], roller:{at:'lH', t:0.92, axis:'z', len:0.42, z:0},
-    fit:['y','rot','lH+rH','ab'] },
+    fit:['y','rot','lH+rH','lK+rK','ab'] },
   { no:'06', view:'R',
     pel:4, ab:26, ch:42, hd:{u:106},
     lS:-18, lE:-18, lW:{d:-5, p:[0,-1,0]}, rS:-18, rE:-18, rW:{d:-5, p:[0,-1,0]},
@@ -321,8 +321,8 @@ const POSES = [
     fit:['y','rot','ab','lS+rS','lH+rH'] },
   { no:'07', view:'F',
     pel:90, ab:80, ch:64, hd:{u:52},
-    rS:104, rE:16, rW:6, lS:-38, lE:-34, lW:{d:-30, p:[0,-1,0]},
-    lH:[0.72,-0.04,0.68], lK:[-0.96,-0.1,0.15], rH:[-0.72,-0.04,0.68], rK:[0.96,-0.1,0.28],
+    rS:104, rE:26, rW:10, lS:-38, lE:-34, lW:{d:-30, p:[0,-1,0]},
+    lH:[0.72,-0.08,0.68], lK:[-0.96,-0.1,0.18], rH:[-0.72,-0.08,0.68], rK:[0.96,-0.1,0.28],
     lA:{t:[-0.2,0,1]}, rA:{t:[0.2,0,1]},
     floor:['pelvis'], on:['lW'], roller:{at:'lW', t:0.5, axis:[-0.5,0,0.85], len:0.42},
     fit:['y','lS'] },
@@ -354,13 +354,13 @@ const POSES = [
     fit:['y','rot','lH+rH','lS+rS'] },
   { no:'12', view:'R',
     pel:188, ab:194, ch:190, hd:{u:164},
-    lS:[-0.35,0.25,-0.9], lE:[-0.35,0.05,0.93], rS:[-0.35,0.25,0.9], rE:[-0.35,0.05,-0.93],
+    lS:[-0.35,0.25,-0.9], lE:[-0.45,-0.35,0.82], rS:[-0.35,0.25,0.9], rE:[-0.45,-0.35,-0.82],   // 깍지 낀 손은 머리 뒤(바닥 쪽)
     lH:76, lK:12, rH:28, rK:28, lA:{t:40}, rA:{t:20},
     floor:['chest'], on:['pelvis'], roller:{at:'pelvis', t:0, axis:'z', len:0.42, z:0},
     fit:['y','rot','ab','ch'] },
   { no:'13', view:'R',
     pel:162, ab:170, ch:182, hd:{u:206},
-    lS:[-0.3,0.3,-0.9], lE:[-0.3,0.1,0.95], rS:[-0.3,0.3,0.9], rE:[-0.3,0.1,-0.95],
+    lS:[-0.3,0.3,-0.9], lE:[-0.5,-0.35,0.79], rS:[-0.3,0.3,0.9], rE:[-0.5,-0.35,-0.79],
     lH:44, lK:-62, rH:44, rK:-62, lA:{t:0, u:[0,1,0]}, rA:{t:0, u:[0,1,0]},
     floor:['pelvis','lA','rA'], on:['chest'], roller:{at:'chest', t:0.3, axis:'z', len:0.42, z:0},
     fit:['y','rot','lH+rH'] },
@@ -372,35 +372,35 @@ const POSES = [
     floor:['lA','rA','lW','rW'], on:['chest'], roller:{at:'chest', t:0.85, axis:'z', len:0.42, z:0},
     fit:['y','rot','lH+rH','lS+rS'] },
   { no:'15', view:'F',
-    pel:166, ab:174, ch:180, hd:{u:210},
-    rS:178, rE:182, rW:{d:182, p:[0,-1,0]},
-    lS:[0.1,-0.75,0.65], lE:[0.2,-0.95,0.25], lW:{d:[0.4,0,1], p:[0,-1,0]},
-    lH:[0.85,0.05,0.52], lK:[-0.35,-0.35,-0.87], rH:[0.88,0,0.47], rK:[-0.3,-0.3,-0.9],
-    floor:['pelvis','rK','lW'], on:['rS'], roller:{at:'rS', t:0.55, axis:'z', len:0.42},
-    fit:['y','rot','lS','lH+rH','ab','rK'] },
+    pel:170, ab:176, ch:182, hd:{u:188},
+    rS:[-0.97,0.04,0.24], rE:[-0.97,0.0,0.24], rW:{d:[-0.97,0,0.24], p:[0,-1,0]},   // 아래팔(오른팔)을 머리 위로 뻗어 위팔 뒤쪽을 롤러에 올리고 머리를 팔에 기댄다
+    lS:[0.2,-0.68,0.7], lE:[0.3,-0.9,0.3], lW:{d:[0.4,0,1], p:[0,-1,0]},
+    lH:[0.72,0.02,0.7], lK:[0.72,-0.05,-0.69], rH:[0.74,-0.05,0.67], rK:[0.7,-0.1,-0.7],   // 두 다리를 포개 무릎을 앞으로 굽힌다
+    floor:['rH','rK','lW'], on:['rS'], roller:{at:'rS', t:0.55, axis:'z', len:0.42},   // 옆으로 누우면 바닥에 닿는 곳은 엉덩이 옆(허벅지 위쪽)이다
+    fit:['y','rot','lS','lH+rH','rK'] },
   // 16~18: 롤러 없이 하는 요가 스트레칭(roller:null). 16은 steps의 자세를 차례로 지나 완성 자세에 이른다
   { no:'16', view:'R', steps:['16a','16b','16c'],
-    pel:262, ab:238, ch:200, hd:{u:180},
-    rH:[-0.78,-0.5,0.38], rK:[-0.6,0.2,-0.77], lH:[-0.78,-0.5,-0.38], lK:[-0.6,0.2,0.77],
+    pel:250, ab:230, ch:196, hd:{u:180},
+    rH:[-0.78,-0.5,0.38], rK:[-0.6,0.2,-0.77], lH:[-0.78,-0.5,-0.38], lK:[-0.6,0.2,0.77],   // 다리를 머리 뒤로 넘겨 정강이를 머리 위에서 엇갈린다
     rA:{t:[-0.6,-0.1,-0.78], u:[0,1,0]}, lA:{t:[-0.6,-0.1,0.78], u:[0,1,0]},
-    rS:[0.35,0.3,0.89], rE:[0.5,0.55,-0.67], lS:[0.35,0.3,-0.89], lE:[0.5,0.55,0.67],
-    rW:{d:[0.4,0.3,-0.86], p:[0,0,-1]}, lW:{d:[0.4,0.3,0.86], p:[0,0,1]},
-    floor:['chest','head','lK','rK'], on:[], roller:null,
+    rS:[0.966,-0.255,0.03], rE:[0.881,-0.032,-0.472], lS:[0.955,-0.273,-0.118], lE:[0.881,-0.032,0.472],
+    fing:{l:1.0, r:1.0},   // 두 팔을 등 뒤 바닥 쪽으로 뻗어 엉덩이 뒤에서 손가락을 걸어 맞잡는다
+    floor:['chest','head'], on:[], roller:null,
     fit:['y','rot','ab','lH+rH'] },
   { no:'17', view:'F',
     pel:[0,0.96,-0.26], ab:{u:[0,0.97,-0.22], f:[-0.3,0,0.95]}, ch:{u:[0,0.98,-0.18], f:[-0.62,0,0.78]}, hd:{u:90, f:[-0.95,0,0.3]},
-    lH:[-0.1,-0.12,0.99], lK:[-0.55,0.04,-0.83], lA:{t:[-0.5,0,-0.85], u:[0,1,0]},
+    lH:[-0.1,-0.12,0.99], lK:[-0.05,-0.1,0.99], lA:{t:[0,0.92,0.38]},   // 아래 다리(왼쪽)는 앞으로 곧게 뻗는다
     rH:[0.27,0.74,0.62], rK:[0.36,-0.92,0.12], rA:{t:[0.25,0,0.97]},
     lS:[0.05,-0.55,0.83], lE:[-0.1,0.95,0.25],
-    rS:[-0.2,-0.85,-0.48], rE:[-0.2,-0.85,-0.48], rW:{d:[-0.2,-0.2,-0.95], p:[0,-1,0]},
+    rS:[-0.2,-0.9,-0.4], rE:[-0.2,-0.9,-0.4], rW:{d:[-0.2,-0.2,-0.95], p:[0,-1,0]},
     floor:['pelvis','lK','lA','rA','rW'], on:[], roller:null,
     fit:['y','rS','rE','lH','rH','rK'] },
   { no:'18', view:'F', camAz:200,
     pel:90, ab:90, ch:90, hd:{u:90},
     lH:[-0.22,-0.05,0.97], lK:[-0.43,0,-0.9], lA:{t:[-0.3,0,-0.95], u:[0,1,0]},
     rH:[0.21,0.24,0.95], rK:[0.42,-0.21,-0.88], rA:{t:[0.3,0,-0.95], u:[0,1,0]},
-    rS:[0.153,0.956,-0.249], rE:[0.351,-0.75,-0.56], lS:[0.111,-0.874,-0.472], lE:[-0.672,0.567,-0.476],
-    fing:{l:1.0, r:1.0},   // 등 뒤에서 두 손 가운뎃손가락이 만나게 팔 방향을 맞추고, 손가락을 갈고리처럼 걸어 맞잡는다
+    rS:[0.105,0.99,-0.097], rE:[0.084,-0.996,-0.04], lS:[0.139,-0.98,-0.143], lE:[-0.803,0.581,-0.135],
+    fing:{l:1.0, r:1.0},   // 날개뼈 높이 등 바로 뒤에서 두 손 가운뎃손가락이 만나게 팔 방향을 맞추고, 손가락을 갈고리처럼 걸어 맞잡는다
     floor:['pelvis','lK','lA','rA'], on:[], roller:null,
     fit:['y','lH+rH'] },
   // 16번이 지나가는 단계(목록에는 나오지 않는다): 바르게 눕기 → 무릎 당기기 → 다리 머리 뒤로 넘기기
@@ -431,7 +431,7 @@ const POSES = [
 const DEG = Math.PI/180;
 const C = { roller:0xfbe9a6 };
 const ROLLER_R = 0.075;
-const GLB_URL = 'body.glb?v=16';
+const GLB_URL = 'body.glb?v=20';
 const SEG = { pelvis:'pelvis', sp1:'spine_01', sp2:'spine_02', chest:'spine_03', neck:'neck_01', head:'head',
   lS:'upperarm_l', lE:'lowerarm_l', lW:'hand_l', rS:'upperarm_r', rE:'lowerarm_r', rW:'hand_r',
   lH:'thigh_l', lK:'calf_l', lA:'foot_l', rH:'thigh_r', rK:'calf_r', rA:'foot_r' };
@@ -503,10 +503,16 @@ async function loadBody() {
   meshes.forEach(m => {
     if (m.material.name.startsWith('eye')) return;   // 눈·눈썹·입 같은 얼굴 장식은 뺀다
     const si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight, n = si.count;
-    const step = 2;   // 로우폴리라 정점을 거의 다 쓴다
+    const step = m.material.name.startsWith('hair') ? 4 : 2;   // 로우폴리라 정점을 거의 다 쓴다
     for (let i=0;i<n;i+=step) {
       let best = 0; for (let j=1;j<4;j++) if (sw.getComponent(i, j) > sw.getComponent(i, best)) best = j;
-      samples.push({ mesh:m, i, bone:boneToSeg(skeleton.bones[si.getComponent(i, best)].name) });
+      let seg = boneToSeg(skeleton.bones[si.getComponent(i, best)].name);
+      if (seg === 'lH' || seg === 'rH') { // 엉덩이 살: 허벅지 뼈를 따르지만 엉덩관절 뒤쪽 가까이는 골반으로 친다(앉기·눕기 접촉)
+        const hip = restPos[SEG[seg]], v = new THREE.Vector3(); m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld);
+        const t = v.clone().sub(hip).dot(restDir[seg]);
+        if (t < 0.12 && v.z < hip.z + 0.01) seg = 'pelvis';
+      }
+      samples.push({ mesh:m, i, bone:seg });
     }
   });
   return { top, bones, skeleton, meshes, samples, order, restLocal, restWorld, restPos, restDir, palm, fing, rootParentQ };
@@ -580,8 +586,30 @@ function solveRotations(pose, fitVals) {
     return target;
   };
   const basis = (y, z) => frameQuat(y, z);
+  // 위팔·허벅지: 방향만 맞추면 비틀림이 제멋대로라 팔꿈치·무릎이 옆으로 꺾인다.
+  // 위 마디·아래 마디가 이루는 면의 경첩 축(위×아래)을 선 자세의 경첩 축(팔꿈치는 앞으로, 무릎은 뒤로 굽는 축)에 맞춰 비틀림을 정한다.
+  const hinged = (k, kc, parent, bendFront) => {
+    const carried = B.restDir[k].clone().applyQuaternion(R[parent]);
+    const t = pose[k] !== undefined ? dir(k) : carried.clone();
+    t.normalize();
+    const Rmin = new THREE.Quaternion().setFromUnitVectors(carried, t).multiply(R[parent]);
+    const h0 = new THREE.Vector3().crossVectors(B.restDir[k], new THREE.Vector3(0, 0, bendFront)).normalize();
+    const hFall = h0.clone().applyQuaternion(Rmin);
+    let h = hFall;
+    if (pose[kc] !== undefined) {
+      const c = dir(kc).normalize(), x = new THREE.Vector3().crossVectors(t, c), n = x.length();
+      const w = Math.min(1, Math.max(0, (n - 0.08)/0.25));
+      if (w > 0) h = hFall.clone().multiplyScalar(1 - w).addScaledVector(x.normalize(), w);
+    }
+    h.addScaledVector(t, -h.dot(t)).normalize();
+    const frame = (a, b) => new THREE.Matrix4().makeBasis(a, b, new THREE.Vector3().crossVectors(a, b));
+    const r0 = B.restDir[k].clone().normalize(), h00 = h0.clone().addScaledVector(r0, -h0.dot(r0)).normalize();
+    const M = frame(t, h).multiply(frame(r0, h00).transpose());
+    R[k] = new THREE.Quaternion().setFromRotationMatrix(M);
+    return t;
+  };
   for (const s of ['l','r']) {
-    limb(s+'S', 'chest');
+    hinged(s+'S', s+'E', 'chest', 1);
     const fa = limb(s+'E', s+'S');
     const hk = s+'W', hp = pose[hk];
     if (hp && hp.p) {
@@ -589,7 +617,7 @@ function solveRotations(pose, fitVals) {
       const rest = basis(B.restDir[hk].clone().negate(), B.palm[hk].clone().negate());
       R[hk] = basis(dd.clone().negate(), pp.negate()).multiply(rest.invert());
     } else limb(hk, s+'E', pose[hk] !== undefined ? null : fa);
-    const th = limb(s+'H', 'pelvis');
+    const th = hinged(s+'H', s+'K', 'pelvis', -1);
     const sh = limb(s+'K', s+'H');
     const ak = s+'A', ap = pose[ak];
     const toe = ap !== undefined ? dir(ak) : autoToe(sh, view);
@@ -597,6 +625,14 @@ function solveRotations(pose, fitVals) {
     if (Math.abs(u.clone().normalize().dot(toe.clone().normalize())) > 0.95) u = view === 'F' ? new THREE.Vector3(0,1,0) : autoFront(toe, view === 'R' ? 'L' : 'R');
     const toe0 = B.restDir[ak], rest = frameQuatZ(toe0, new THREE.Vector3(0,1,0));
     R[ak] = frameQuatZ(toe, u).multiply(rest.invert());
+  }
+  // 쇄골: 팔을 들수록 위팔 회전의 일부를 쇄골이 나눠 맡아 어깨가 구겨지지 않게 한다
+  const chestUp = new THREE.Vector3(0,1,0).applyQuaternion(R.chest);
+  for (const s of ['l','r']) {
+    const k = s+'S', from = B.restDir[k].clone().applyQuaternion(R.chest), to = B.restDir[k].clone().applyQuaternion(R[k]);
+    const lift = Math.min(1, Math.max(0, (to.dot(chestUp) + 0.15)/1.0));
+    const q = new THREE.Quaternion().setFromUnitVectors(from, to);
+    R['C'+s] = new THREE.Quaternion().slerp(q, 0.3*lift).multiply(R.chest);
   }
   // 손가락 굽힘(마디당 라디안): 자세에 fing이 있으면 그 값, 없으면 바닥 짚기 0.04 · 롤러 위 0.3 · 그 밖 0.35
   const curl = {};
@@ -609,7 +645,9 @@ function solveRotations(pose, fitVals) {
   B.order.forEach(b => {
     const parentW = b.parent && b.parent.isBone ? W[b.parent.name] : B.rootParentQ;
     const seg = BONE_SEG[b.name], fg = B.fing[b.name];
-    if (seg && R[seg]) W[b.name] = R[seg].clone().multiply(B.restWorld[b.name]);
+    const cl = /^clavicle_([lr])$/.exec(b.name);
+    if (cl) W[b.name] = R['C'+cl[1]].clone().multiply(B.restWorld[b.name]);
+    else if (seg && R[seg]) W[b.name] = R[seg].clone().multiply(B.restWorld[b.name]);
     else if (fg) W[b.name] = parentW.clone().multiply(B.restLocal[b.name]).multiply(
       new THREE.Quaternion().setFromAxisAngle(fg.axis, fg.sign * curl[fg.side] * (fg.thumb ? 0.5 : 1)));
     else W[b.name] = parentW.clone().multiply(B.restLocal[b.name]);
@@ -944,6 +982,7 @@ document.getElementById('chips').addEventListener('click', e => {
   if (document.getElementById('panel-3d').hidden === false && firstIdx >= 0 && !ok(MOVES[idx])) setPoseIndex(firstIdx);
 });
 window.__setPose = (i) => setPoseIndex(i, true);
+window.__dbg = { SEG, SEG_TIP, samplePoints };   // 검토 도구용
 window.__foam = { get renderer(){return renderer;}, get scene(){return scene;}, get camera(){return camera;}, get controls(){return controls;}, POSES, solved, getSolved, fitPose, get body(){return body;} };
 
 // 탭 전환: 3D가 보일 때만 그린다
