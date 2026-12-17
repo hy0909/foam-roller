@@ -303,7 +303,7 @@ const POSES = [
     lS:-18, lE:-18, lW:{d:-5, p:[0,-1,0]}, rS:-18, rE:-18, rW:{d:-5, p:[0,-1,0]},
     lH:180, lK:180, rH:180, rK:180, lA:{t:180, u:[0,-1,0]}, rA:{t:180, u:[0,-1,0]},
     floor:['pelvis','lK','rK'], on:['lW','rW'], roller:{at:'lW', t:0.35, axis:'z', len:0.5, z:0},
-    fit:['y','rot','ab','lS+rS'] },
+    fit:['y','rot','ab','lS+rS','lH+rH'] },
   { no:'07', view:'F',
     pel:90, ab:80, ch:64, hd:{u:52},
     rS:104, rE:16, rW:6, lS:-38, lE:-34, lW:{d:-30, p:[0,-1,0]},
@@ -315,15 +315,15 @@ const POSES = [
     pel:180, ab:180, ch:178, hd:{u:176},
     lS:[-0.97,0.12,-0.2], lE:[-0.98,0.05,-0.15], rS:[-0.97,0.12,0.2], rE:[-0.98,0.05,0.15],
     lH:52, lK:-62, rH:52, rK:-62, lA:{t:0, u:[0,1,0]}, rA:{t:0, u:[0,1,0]},
-    floor:['lA','rA'], on:['sp2','chest'], roller:{at:'sp2', t:0.3, axis:'x', len:0.9},
-    fit:['y','rot','lH+rH'] },
+    floor:['lA','rA'], on:['sp2'], roller:{at:'sp2', t:0.75, axis:'x', len:0.9},
+    fit:['y','rot','ab','lH+rH'] },
   { no:'09', view:'R',
     pel:180, ab:180, ch:178, hd:{u:172},
     lS:[0.2,-0.6,-0.75], lE:[0.95,-0.1,-0.1], lW:{d:0, p:[0,-1,0]},
     rS:[0.2,-0.6,0.75], rE:[0.95,-0.1,0.1], rW:{d:0, p:[0,-1,0]},
     lH:84, lK:6, rH:76, rK:-4, lA:{t:70}, rA:{t:62},
-    floor:['lW','rW'], on:['sp2','chest'], roller:{at:'sp2', t:0.3, axis:'x', len:0.9},
-    fit:['y','rot','lS+rS'] },
+    floor:['lW','rW'], on:['sp2'], roller:{at:'sp2', t:0.75, axis:'x', len:0.9},
+    fit:['y','rot','ab','lS+rS'] },
   { no:'10', view:'L',
     pel:142, ab:140, ch:138, hd:{u:150},
     lW:{d:180, p:[0,-1,0]}, rW:{d:180, p:[0,-1,0]},
@@ -360,9 +360,9 @@ const POSES = [
     pel:166, ab:174, ch:180, hd:{u:210},
     rS:178, rE:182, rW:{d:182, p:[0,-1,0]},
     lS:[0.1,-0.75,0.65], lE:[0.2,-0.95,0.25], lW:{d:[0.4,0,1], p:[0,-1,0]},
-    lH:[0.85,0.05,0.52], lK:[0.15,-0.3,-0.94], rH:[0.88,0,0.47], rK:[0.2,-0.25,-0.95],
+    lH:[0.85,0.05,0.52], lK:[-0.35,-0.35,-0.87], rH:[0.88,0,0.47], rK:[-0.3,-0.3,-0.9],
     floor:['pelvis','rK','lW'], on:['rS'], roller:{at:'rS', t:0.55, axis:'z', len:0.42},
-    fit:['y','rot','lS','lH+rH','ab'] }
+    fit:['y','rot','lS','lH+rH','ab','rK'] }
 ];
 
 /* ------------------------------------------------------------------
@@ -375,7 +375,7 @@ const POSES = [
 const DEG = Math.PI/180;
 const C = { roller:0xfbe9a6 };
 const ROLLER_R = 0.075;
-const GLB_URL = 'body.glb?v=10';
+const GLB_URL = 'body.glb?v=13';
 const SEG = { pelvis:'pelvis', sp1:'spine_01', sp2:'spine_02', chest:'spine_03', neck:'neck_01', head:'head',
   lS:'upperarm_l', lE:'lowerarm_l', lW:'hand_l', rS:'upperarm_r', rE:'lowerarm_r', rW:'hand_r',
   lH:'thigh_l', lK:'calf_l', lA:'foot_l', rH:'thigh_r', rK:'calf_r', rA:'foot_r' };
