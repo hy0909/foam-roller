@@ -5,8 +5,8 @@
 #
 # 만드는 순서
 #  1) MakeHuman으로 마른 성인 여성 몸을 만들고, 얼굴 타깃으로 애니메이션 영화풍 얼굴형을 잡은 뒤 리그를 넣는다.
-#  2) 손·발을 지우고 미튼형 손, 바닥이 평평한 둥근 발을 붙인다.
-#  3) 전부 합쳐 복셀 리메시로 한 덩어리 메시를 만들고, 목 아래 몸을 고르게 다듬는다. 가슴은 꼭대기만 흐려 둥글게.
+#  2) 도우미 메시를 지운다. 손(다섯 손가락)과 맨발은 MakeHuman 원래 형태를 쓰고, 리메시에서 붙지 않게 손가락을 살짝 벌린다.
+#  3) 복셀 리메시로 한 덩어리 메시를 만들고, 목 아래 몸을 고르게 다듬는다(손·발은 덜 다듬고 덜 줄인다). 가슴은 꼭대기만 흐려 둥글게.
 #  4) 원래 몸에서 뼈 가중치를 옮겨 오고, 옷 재질(어깨끈 크롭 탑, 하이웨이스트 레깅스), 번 머리, 눈·눈썹·입을 입힌다.
 import bpy, bmesh, os, importlib, math
 from mathutils import Vector, Matrix
@@ -64,7 +64,7 @@ def group_center(name):
 eyes = [group_center("helper-l-eye"), group_center("helper-r-eye")]
 eye_z = (eyes[0][0].z + eyes[1][0].z) / 2
 
-# 2) 도우미 메시와 손·발 정점을 지운다(얼굴과 머리는 MakeHuman 원래 형태를 쓴다)
+# 2) 도우미 메시 정점을 지운다(얼굴·손·발은 MakeHuman 원래 형태를 쓴다)
 body_gi = body.vertex_groups["body"].index
 for g in list(body.vertex_groups):
     if g.name not in bones and g.name != "body": body.vertex_groups.remove(g)
@@ -78,15 +78,45 @@ def dom(v):
         if gi in vg and vg[gi] != "body" and wt > w: best, w = vg[gi], wt
     return best
 head_pts = [v.co.copy() for v in bm.verts if body_gi in v[dl] and dom(v) == "head"]
-kill = [v for v in bm.verts if body_gi not in v[dl] or v[dl][body_gi] < 0.5
-        or dom(v).startswith(HAND)
-        or (dom(v).startswith(FOOT) and v.co.z < ankle_z + 0.01)]
+kill = [v for v in bm.verts if body_gi not in v[dl] or v[dl][body_gi] < 0.5]
 bmesh.ops.delete(bm, geom=kill, context='VERTS')
 bm.to_mesh(me); bm.free()
 body.vertex_groups.remove(body.vertex_groups["body"])
 vg = {g.index: g.name for g in body.vertex_groups}
 
-# 원래 몸(손·발 뺀 것)을 가중치 원본으로 남겨 둔다
+# 손가락 사이가 리메시에서 붙지 않게 네 손가락을 손바닥 면에서 살짝 벌린다(뼈도 같이 옮긴다)
+SPREAD = {"index": -8, "middle": -3.5, "ring": 4.5, "pinky": 10}
+bm = bmesh.new(); bm.from_mesh(me); dl = bm.verts.layers.deform.active
+gi_of = {g.name: g.index for g in body.vertex_groups}
+rots = {}
+for s in ("l", "r"):
+    wr, mid = head_of("hand_" + s), head_of("middle_01_" + s)
+    across = (head_of("index_01_" + s) - head_of("pinky_01_" + s)).normalized()
+    n = across.cross((mid - wr).normalized()).normalized()
+    for f_, deg in SPREAD.items():
+        piv = head_of(f"{f_}_01_{s}")
+        R = Matrix.Rotation(math.radians(deg), 3, n)
+        tip = head_of(f"{f_}_03_{s}") - piv
+        if ((R @ tip) - tip).dot(across) * deg > 0: R = Matrix.Rotation(math.radians(-deg), 3, n)  # +는 새끼 쪽
+        chain = [f"{f_}_0{k}_{s}" for k in (1, 2, 3)]
+        rots[f_ + s] = (piv, R, chain)
+        idx = [gi_of[c] for c in chain if c in gi_of]
+        for v in bm.verts:
+            w = sum(v[dl].get(i_, 0.0) for i_ in idx)
+            if w > 0.01: v.co = v.co.lerp(piv + R @ (v.co - piv), min(1.0, w))
+bm.to_mesh(me); bm.free()
+activate(rig); bpy.ops.object.mode_set(mode='EDIT')
+inv = rig.matrix_world.inverted()
+for piv, R, chain in rots.values():
+    for c in chain:
+        eb = rig.data.edit_bones[c]
+        for attr in ("head", "tail"):
+            pw = rig.matrix_world @ getattr(eb, attr)
+            setattr(eb, attr, inv @ (piv + R @ (pw - piv)))
+bpy.ops.object.mode_set(mode='OBJECT')
+bones = {b.name: b for b in rig.data.bones}
+
+# 원래 몸을 가중치 원본으로 남겨 둔다
 src = body.copy(); src.data = body.data.copy(); src.name = "weights_src"
 bpy.context.collection.objects.link(src)
 for m_ in list(src.modifiers): src.modifiers.remove(m_)
@@ -115,60 +145,41 @@ hp_lo = Vector((min(p.x for p in head_pts), min(p.y for p in head_pts), min(p.z 
 hp_hi = Vector((max(p.x for p in head_pts), max(p.y for p in head_pts), max(p.z for p in head_pts)))
 egg_c = (hp_lo + hp_hi) / 2; egg_c.z = (eye_z + hp_hi.z) / 2
 EGG = ((hp_hi.x - hp_lo.x) / 2, (hp_hi.y - hp_lo.y) / 2, hp_hi.z - egg_c.z)
-parts = []
-# 미튼형 손: 손가락이 붙은 납작한 덩어리 + 엄지
-for s in ("l", "r"):
-    wr = head_of("hand_" + s); mid = head_of("middle_01_" + s)
-    across = head_of("index_01_" + s) - head_of("pinky_01_" + s)
-    ax = basis_from(mid - wr, across)
-    parts.append(ellipsoid("mitt_" + s, wr + (mid - wr).normalized() * 0.062, (0.038, 0.078, 0.019), ax, (32, 24)))
-    t1, t3 = head_of("thumb_01_" + s), head_of("thumb_03_" + s)
-    tax = basis_from(t3 - t1, ax[0])
-    parts.append(ellipsoid("thumb_" + s, (t1 + t3) / 2, (0.013, 0.033, 0.013), tax, (20, 14)))
-# 둥근 발: 뒤꿈치부터 발끝까지 하나의 둥근 덩어리
-for s in ("l", "r"):
-    an = head_of("foot_" + s); ba = head_of("ball_" + s)
-    d = Vector((ba.x - an.x, ba.y - an.y, 0)).normalized()
-    side = Vector((-d.y, d.x, 0))
-    c = Vector((an.x, an.y, 0)) + d * 0.035; c.z = 0.03
-    # 뒤꿈치 쪽은 높고 발끝 쪽은 낮은 둥근 신발 모양
-    # 바닥이 평평한 둥근 발(굽 없음): 아래 절반을 납작하게 누른다
-    f = ellipsoid("foot_" + s, Vector(), (0.04, 0.1, 0.042), None, (32, 20))
-    for v in f.data.vertices:
-        if v.co.z < 0: v.co.z *= 0.35
-        t = v.co.y / 0.1
-        v.co.z *= 1.0 - 0.25 * max(0.0, t)                 # 발끝 쪽만 조금 낮게
-    for v in f.data.vertices: v.co = Matrix((side, d, Vector((0, 0, 1)))).transposed() @ v.co + c
-    lowest = min(v.co.z for v in f.data.vertices)
-    for v in f.data.vertices: v.co.z -= lowest - 0.001
-    parts.append(f)
-# 다리 끝(발목)이 발에 묻히도록 짧은 원기둥을 이어 준다
-for s in ("l", "r"):
-    an = head_of("foot_" + s)
-    parts.append(ellipsoid("ankle_" + s, Vector((an.x, an.y, ankle_z)), (0.033, 0.035, 0.06), None, (24, 16)))
 
-# 3) 합쳐서 복셀 리메시 → 한 덩어리
-for p in parts: p.parent = None
+# 3) 복셀 리메시 → 한 덩어리
 activate(body)
 for m_ in list(body.modifiers): body.modifiers.remove(m_)
-for o in [body] + parts: o.select_set(True)
-bpy.context.view_layer.objects.active = body
-bpy.ops.object.join()
 rm = body.modifiers.new("remesh", 'REMESH'); rm.mode = 'VOXEL'; rm.voxel_size = 0.003; rm.adaptivity = 0.0
 apply_mod(body, rm)
 # 고르게 다듬기: 촘촘함이 일정한 메시라 어디서나 같은 정도로 펴진다(부피는 지킨다)
 # 다듬기는 목 아래 몸에만 한다(얼굴은 원래 형태를 지킨다)
 soft = body.vertex_groups.new(name="soft")
+keep = body.vertex_groups.new(name="keep")         # 손·발: 1이면 줄이지 않는다
 z0, z1 = head_of("neck_01").z + 0.01, head_of("head").z
+wrists = []
+for s in ("l", "r"):
+    wr = head_of("hand_" + s)
+    wrists.append((wr, (wr - head_of("lowerarm_" + s)).normalized(), 1 if s == "l" else -1))
+def extremity(p, before=0.01, span=0.03):
+    """손목·발목 너머로 얼마나 들어갔는지 0…1(이음새 span에 걸쳐 바뀐다)"""
+    k = 0.0
+    for wr, fd, sg in wrists:
+        if p.x * sg > 0 and (p - wr).length < 0.25: k = max(k, ((p - wr).dot(fd) + before) / span)
+    k = max(k, (ankle_z + before - 0.005 - p.z) / span)
+    return max(0.0, min(1.0, k))
 for v in body.data.vertices:
     w = 1.0 if v.co.z < z0 else max(0.25, 1.0 - (v.co.z - z0) / max(1e-6, z1 - z0))
+    e = extremity(v.co)
+    w *= 1.0 - 0.9 * e
     if w > 0: soft.add([v.index], w, 'REPLACE')
+    keep.add([v.index], extremity(v.co, 0.06, 0.1) ** 1.5, 'REPLACE')   # 면 줄이기는 더 넓게 서서히 바꾼다   # 면 줄이기는 더 넓게 서서히 바꾼다
 ls = body.modifiers.new("soft", 'LAPLACIANSMOOTH'); ls.iterations = 18; ls.lambda_factor = 1.0; ls.vertex_group = "soft"
 ls.use_volume_preserve = True; ls.use_normalized = True
 apply_mod(body, ls)
 sm = body.modifiers.new("soft2", 'SMOOTH'); sm.factor = 0.6; sm.iterations = 10; sm.vertex_group = "soft"
 apply_mod(body, sm)
-dec = body.modifiers.new("dec", 'DECIMATE'); dec.ratio = 0.17
+dec = body.modifiers.new("dec", 'DECIMATE'); dec.ratio = 0.2
+dec.vertex_group = "keep"; dec.invert_vertex_group = True; dec.vertex_group_factor = 4.0
 apply_mod(body, dec)
 me = body.data
 print("REMESHED", len(me.vertices))
@@ -200,7 +211,7 @@ for _ in range(6):
     for v, c in zip(sub, new): v.co = c
 bm.to_mesh(me); bm.free()
 
-# 4) 뼈 가중치 옮기기: 몸은 원래 메시에서, 새로 붙인 머리·손·발은 해당 뼈에 통째로
+# 4) 뼈 가중치 옮기기: 원래 메시에서 그대로(손가락·발가락 뼈 포함)
 for g in list(body.vertex_groups): body.vertex_groups.remove(g)
 dt = body.modifiers.new("wt", 'DATA_TRANSFER'); dt.object = src
 dt.use_vert_data = True; dt.data_types_verts = {'VGROUP_WEIGHTS'}; dt.vert_mapping = 'POLYINTERP_NEAREST'
@@ -222,15 +233,6 @@ def set_rigid(pred, bone, allow=None):
     for g in body.vertex_groups: g.remove(idx)
     groups[bone].add(idx, 1.0, 'REPLACE')
     return len(idx)
-for s in ("l", "r"):
-    wr = head_of("hand_" + s)
-    sgn = 1 if s == "l" else -1
-    forearm_dir = (wr - head_of("lowerarm_" + s)).normalized()
-    set_rigid(lambda p: (p - wr).dot(forearm_dir) > 0.008 and (p - wr).length < 0.2 and p.x * sgn > 0, "hand_" + s,
-              ("lowerarm_" + s, "hand_" + s, "thumb", "index", "middle", "ring", "pinky"))
-    an = head_of("foot_" + s)
-    set_rigid(lambda p: p.z < ankle_z - 0.01 and (Vector((p.x, p.y, 0)) - Vector((an.x, an.y, 0))).length < 0.2 and p.x * sgn > 0, "foot_" + s,
-              ("calf_" + s, "foot_" + s, "ball_" + s))
 # 크롭 탑 둘레는 팔·쇄골을 따라 올라가지 않게 가슴뼈(spine_03)에 묶는다
 t_lo, t_hi = head_of("spine_03").z, head_of("upperarm_l").z - 0.03
 sp3 = groups["spine_03"]

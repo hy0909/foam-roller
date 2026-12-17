@@ -316,7 +316,7 @@ const POSES = [
   { no:'06', view:'R',
     pel:4, ab:26, ch:42, hd:{u:106},
     lS:-18, lE:-18, lW:{d:-5, p:[0,-1,0]}, rS:-18, rE:-18, rW:{d:-5, p:[0,-1,0]},
-    lH:180, lK:180, rH:180, rK:180, lA:{t:180, u:[0,-1,0]}, rA:{t:180, u:[0,-1,0]},
+    lH:180, lK:180, rH:180, rK:180, lA:{t:172, u:[0,-1,0]}, rA:{t:172, u:[0,-1,0]},
     floor:['pelvis','lK','rK'], on:['lW','rW'], roller:{at:'lW', t:0.35, axis:'z', len:0.5, z:0},
     fit:['y','rot','ab','lS+rS','lH+rH'] },
   { no:'07', view:'F',
@@ -381,8 +381,8 @@ const POSES = [
   // 16~18: 롤러 없이 하는 요가 스트레칭(roller:null). 16은 steps의 자세를 차례로 지나 완성 자세에 이른다
   { no:'16', view:'R', steps:['16a','16b','16c'],
     pel:262, ab:238, ch:200, hd:{u:180},
-    rH:[-0.78,-0.5,0.38], rK:[-0.55,-0.3,-0.78], lH:[-0.78,-0.5,-0.38], lK:[-0.55,-0.3,0.78],
-    rA:{t:[-0.5,-0.5,-0.7], u:[0,1,0]}, lA:{t:[-0.5,-0.5,0.7], u:[0,1,0]},
+    rH:[-0.78,-0.5,0.38], rK:[-0.6,0.2,-0.77], lH:[-0.78,-0.5,-0.38], lK:[-0.6,0.2,0.77],
+    rA:{t:[-0.6,-0.1,-0.78], u:[0,1,0]}, lA:{t:[-0.6,-0.1,0.78], u:[0,1,0]},
     rS:[0.35,0.3,0.89], rE:[0.5,0.55,-0.67], lS:[0.35,0.3,-0.89], lE:[0.5,0.55,0.67],
     rW:{d:[0.4,0.3,-0.86], p:[0,0,-1]}, lW:{d:[0.4,0.3,0.86], p:[0,0,1]},
     floor:['chest','head','lK','rK'], on:[], roller:null,
@@ -399,7 +399,8 @@ const POSES = [
     pel:90, ab:90, ch:90, hd:{u:90},
     lH:[-0.22,-0.05,0.97], lK:[-0.43,0,-0.9], lA:{t:[-0.3,0,-0.95], u:[0,1,0]},
     rH:[0.21,0.24,0.95], rK:[0.42,-0.21,-0.88], rA:{t:[0.3,0,-0.95], u:[0,1,0]},
-    rS:[0.15,0.95,-0.25], rE:[0.35,-0.9,-0.25], lS:[0.1,-0.85,-0.5], lE:[-0.4,0.9,-0.18],
+    rS:[0.153,0.956,-0.249], rE:[0.351,-0.75,-0.56], lS:[0.111,-0.874,-0.472], lE:[-0.672,0.567,-0.476],
+    fing:{l:1.0, r:1.0},   // 등 뒤에서 두 손 가운뎃손가락이 만나게 팔 방향을 맞추고, 손가락을 갈고리처럼 걸어 맞잡는다
     floor:['pelvis','lK','lA','rA'], on:[], roller:null,
     fit:['y','lH+rH'] },
   // 16번이 지나가는 단계(목록에는 나오지 않는다): 바르게 눕기 → 무릎 당기기 → 다리 머리 뒤로 넘기기
@@ -430,7 +431,7 @@ const POSES = [
 const DEG = Math.PI/180;
 const C = { roller:0xfbe9a6 };
 const ROLLER_R = 0.075;
-const GLB_URL = 'body.glb?v=14';
+const GLB_URL = 'body.glb?v=15';
 const SEG = { pelvis:'pelvis', sp1:'spine_01', sp2:'spine_02', chest:'spine_03', neck:'neck_01', head:'head',
   lS:'upperarm_l', lE:'lowerarm_l', lW:'hand_l', rS:'upperarm_r', rE:'lowerarm_r', rW:'hand_r',
   lH:'thigh_l', lK:'calf_l', lA:'foot_l', rH:'thigh_r', rK:'calf_r', rA:'foot_r' };
@@ -482,6 +483,21 @@ async function loadBody() {
     if ((s === 'l') !== (n.x < 0)) n.negate();
     palm[s+'W'] = n;
   }
+  // 손가락 굽힘: 마디마다 손바닥 가로 방향(검지→새끼)을 축으로 손바닥 쪽으로 접는다. 엄지는 손바닥을 향해 접는다.
+  const fing = {};
+  order.forEach(b => {
+    const m = /^(thumb|index|middle|ring|pinky)_0\d_([lr])$/.exec(b.name);
+    if (!m) return;
+    const s = m[2], k = s+'W';
+    const kids = b.children.filter(c => c.isBone);
+    const dirW = kids.length ? restPos[kids[0].name].clone().sub(restPos[b.name]).normalize() : restDir[k];
+    const axisW = m[1] === 'thumb'
+      ? new THREE.Vector3().crossVectors(dirW, palm[k]).normalize()
+      : restPos['index_01_'+s].clone().sub(restPos['pinky_01_'+s]).normalize();
+    const moved = dirW.clone().applyAxisAngle(axisW, 0.2).sub(dirW);
+    const sign = moved.dot(palm[k]) > 0 ? 1 : -1;
+    fing[b.name] = { side:s, thumb:m[1] === 'thumb', sign, axis:axisW.applyQuaternion(restWorld[b.name].clone().invert()) };
+  });
   // 접촉 계산용 표본 점(눈 메시는 뺀다)
   const samples = [];
   meshes.forEach(m => {
@@ -493,7 +509,7 @@ async function loadBody() {
       samples.push({ mesh:m, i, bone:boneToSeg(skeleton.bones[si.getComponent(i, best)].name) });
     }
   });
-  return { top, bones, skeleton, meshes, samples, order, restLocal, restWorld, restPos, restDir, palm, rootParentQ };
+  return { top, bones, skeleton, meshes, samples, order, restLocal, restWorld, restPos, restDir, palm, fing, rootParentQ };
 }
 
 /* ------------------------------------------------------------------
@@ -582,12 +598,21 @@ function solveRotations(pose, fitVals) {
     const toe0 = B.restDir[ak], rest = frameQuatZ(toe0, new THREE.Vector3(0,1,0));
     R[ak] = frameQuatZ(toe, u).multiply(rest.invert());
   }
+  // 손가락 굽힘(마디당 라디안): 자세에 fing이 있으면 그 값, 없으면 바닥 짚기 0.04 · 롤러 위 0.3 · 그 밖 0.35
+  const curl = {};
+  for (const s of ['l','r']) {
+    const k = s+'W', given = pose.fing && pose.fing[s];
+    curl[s] = given ?? (pose.floor.includes(k) ? 0.04 : pose.on.includes(k) ? 0.3 : 0.35);
+  }
   // 월드 회전 → 로컬 회전(부모 먼저)
   const W = {}, local = {};
   B.order.forEach(b => {
     const parentW = b.parent && b.parent.isBone ? W[b.parent.name] : B.rootParentQ;
-    const seg = BONE_SEG[b.name];
-    W[b.name] = seg && R[seg] ? R[seg].clone().multiply(B.restWorld[b.name]) : parentW.clone().multiply(B.restLocal[b.name]);
+    const seg = BONE_SEG[b.name], fg = B.fing[b.name];
+    if (seg && R[seg]) W[b.name] = R[seg].clone().multiply(B.restWorld[b.name]);
+    else if (fg) W[b.name] = parentW.clone().multiply(B.restLocal[b.name]).multiply(
+      new THREE.Quaternion().setFromAxisAngle(fg.axis, fg.sign * curl[fg.side] * (fg.thumb ? 0.5 : 1)));
+    else W[b.name] = parentW.clone().multiply(B.restLocal[b.name]);
     local[b.name] = parentW.clone().invert().multiply(W[b.name]);
   });
   return local;
