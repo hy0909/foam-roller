@@ -4,10 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>폼롤러 운동방법</title>
-<meta name="claude:search" content="폼롤러 운동 15가지 동작을 손그림 선화 일러스트로 정리한 안내 페이지. 하체, 상체, 코어·균형으로 골라 볼 수 있고 동작마다 이름, 풀리는 부위, 한 줄 방법이 적혀 있다. 흰 바탕에 검은 선과 옅은 노란 롤러로 그린 스트레칭 가이드, 폼롤러 사용법 포스터.">
+<meta name="claude:search" content="폼롤러 운동 15가지 동작을 손그림 선화 일러스트와 3D 인체로 정리한 안내 페이지. 2D 탭은 선화, 3D 탭은 필라테스 복장을 입은 인체가 롤러 운동을 하는 모습을 돌려 볼 수 있다. 하체, 상체, 코어·균형으로 골라 볼 수 있고 동작마다 이름, 풀리는 부위, 한 줄 방법이 적혀 있다.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
 <style>
-/* 배치: 흰 종이 위 검은 펜 선화. 위에는 제목과 큰 그림 하나, 아래는 3열 동작 카드(그림 틀 + 글). 한 가지 테마만 쓴다. */
+/* 배치: 흰 종이 위 검은 펜 선화. 위에는 제목과 큰 그림 하나, 아래는 2D·3D 탭. 한 가지 테마만 쓴다. */
 :root{
   color-scheme: light;
   --paper:#fefefe;
@@ -15,6 +21,7 @@
   --mute:#666666;
   --blush:#ffffff;
   --wash:#f2f2f2;
+  --roller:#fff4b9;
   --font-hand:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
   --font-body:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
 }
@@ -22,6 +29,7 @@
 html{background:var(--paper)}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
 .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+[hidden]{display:none !important}
 
 header{display:grid;grid-template-columns:1.05fr 1fr;gap:24px;align-items:end;padding:56px 0 28px;border-bottom:2px solid var(--ink)}
 .hand{font-family:var(--font-hand);font-weight:700}
@@ -30,6 +38,12 @@ h1{margin:0;font-size:clamp(40px,7vw,76px);line-height:1.04;letter-spacing:-0.03
 h1 small{display:block;font-size:.22em;letter-spacing:.14em;font-weight:600;margin-top:16px}
 .lead{margin:18px 0 0;max-width:30em;color:var(--mute)}
 .hero-art svg{display:block;width:100%;height:auto}
+
+/* 2D · 3D 탭 */
+.tabs{display:flex;gap:0;margin-top:22px;border:1.5px solid var(--ink);border-radius:999px;width:max-content;padding:3px}
+.tab{font:inherit;font-size:15px;font-weight:600;color:var(--ink);background:transparent;border:0;border-radius:999px;padding:6px 18px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--paper)}
+.tab:focus-visible{outline:3px solid #9a9a9a;outline-offset:2px}
 
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:22px 0 8px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -54,14 +68,36 @@ h2{margin:0;font-size:18px;font-weight:600;letter-spacing:-0.01em;line-height:1.
 .eff{align-self:flex-start;background:var(--ink);color:var(--paper);border-radius:999px;padding:3px 12px;font-size:14px;font-weight:500}
 .how{margin:0;font-size:14.5px;color:var(--mute);max-width:32em}
 
+/* 3D 탭: 큰 뷰어 하나 + 동작 목록 */
+.v3{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:28px;padding:20px 0 64px;align-items:start}
+.stage{position:relative;border:1.5px solid var(--ink);border-radius:14px 18px 15px 20px;overflow:hidden;background:var(--paper);aspect-ratio:4/3.4}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.stage canvas:active{cursor:grabbing}
+.stage-note{position:absolute;left:14px;bottom:10px;font-size:13px;color:var(--mute);pointer-events:none}
+.stage-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--mute);font-size:15px}
+.side h2{font-size:22px;margin:4px 0 10px}
+.side .how{font-size:15px;margin-top:10px}
+.pick{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;max-height:420px;overflow:auto}
+.pick button{width:100%;text-align:left;font:inherit;font-size:14.5px;color:var(--ink);background:var(--paper);border:1.5px solid var(--ink);border-radius:12px;padding:8px 10px;cursor:pointer;display:flex;gap:8px;align-items:baseline}
+.pick button b{font-variant-numeric:tabular-nums;font-size:13px;color:var(--mute)}
+.pick button[aria-current="true"]{background:var(--ink);color:var(--paper)}
+.pick button[aria-current="true"] b{color:#bdbdbd}
+.pick li[hidden]{display:none}
+.pick button:focus-visible{outline:3px solid #9a9a9a;outline-offset:2px}
+
 footer{border-top:2px solid var(--ink);padding:20px 0 48px;font-size:13.5px;color:var(--mute);display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between}
 footer p{margin:0;max-width:44em}
 
-@media (max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .v3{grid-template-columns:1fr}
+}
 @media (max-width:640px){
   .wrap{padding:0 18px}
   header{grid-template-columns:1fr;padding-top:36px}
   .grid{grid-template-columns:1fr;gap:32px}
+  .stage{aspect-ratio:1/1}
+  .pick{grid-template-columns:1fr 1fr;max-height:none;overflow:visible}
 }
 </style>
 </head>
@@ -77,15 +113,37 @@ footer p{margin:0;max-width:44em}
     <div class="hero-art" id="hero"></div>
   </header>
 
+  <div class="tabs" role="tablist" aria-label="보기 방식">
+    <button class="tab" role="tab" id="tab-2d" aria-controls="panel-2d" aria-selected="true" type="button" data-tab="2d">2D 그림</button>
+    <button class="tab" role="tab" id="tab-3d" aria-controls="panel-3d" aria-selected="false" type="button" data-tab="3d">3D 인체</button>
+  </div>
+
   <div class="bar">
     <div class="chips" id="chips" role="group" aria-label="부위로 고르기"></div>
-    <div class="legend" aria-hidden="true">
+    <div class="legend" id="legend" aria-hidden="true">
       <span><svg viewBox="0 0 26 16"><circle cx="13" cy="8" r="6.5" fill="#fff4b9" stroke="#141414" stroke-width="1.6"/></svg>폼롤러</span>
       <span><svg viewBox="0 0 26 16"><path d="M3 8H23M3 8l4-3M3 8l4 3M23 8l-4-3M23 8l-4 3" fill="none" stroke="#141414" stroke-width="1.5" stroke-linecap="round"/></svg>움직이는 방향</span>
     </div>
   </div>
 
-  <ul class="grid" id="grid"></ul>
+  <section id="panel-2d" role="tabpanel" aria-labelledby="tab-2d">
+    <ul class="grid" id="grid"></ul>
+  </section>
+
+  <section id="panel-3d" role="tabpanel" aria-labelledby="tab-3d" hidden>
+    <div class="v3">
+      <div class="stage" id="stage">
+        <div class="stage-fallback" id="stage-fallback" hidden>3D를 불러오지 못했습니다. 인터넷 연결을 확인하거나 2D 그림을 보세요.</div>
+        <div class="stage-note">드래그하면 돌려 볼 수 있습니다</div>
+      </div>
+      <div class="side">
+        <span class="eff" id="v3-eff"></span>
+        <h2 id="v3-title"></h2>
+        <p class="how" id="v3-how"></p>
+        <ul class="pick" id="pick" aria-label="동작 고르기"></ul>
+      </div>
+    </div>
+  </section>
 
   <footer>
     <p>통증이 심하면 멈추고, 뼈가 튀어나온 곳과 허리 아래쪽은 직접 누르지 마세요.</p>
@@ -161,11 +219,339 @@ chips.innerHTML = CATS.map(([k, t], i) => {
   const n = k === 'all' ? MOVES.length : MOVES.filter(m => m.cat === k).length;
   return `<button class="chip" type="button" id="chip-${k}" data-cat="${k}" aria-pressed="${i === 0}">${t}<b>${n}</b></button>`;
 }).join('');
+// 부위 필터: 2D 카드와 3D 목록에 함께 적용
 chips.addEventListener('click', e => {
   const b = e.target.closest('.chip'); if (!b) return;
   chips.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === b));
-  grid.querySelectorAll('.card').forEach(c => { c.hidden = b.dataset.cat !== 'all' && c.dataset.cat !== b.dataset.cat; });
+  const cat = b.dataset.cat;
+  grid.querySelectorAll('.card').forEach(c => { c.hidden = cat !== 'all' && c.dataset.cat !== cat; });
+  document.querySelectorAll('#pick li').forEach(li => { li.hidden = cat !== 'all' && li.dataset.cat !== cat; });
 });
+
+// 2D · 3D 탭: 주소 해시(#2d, #3d)로 상태를 남긴다
+const tabs = document.querySelectorAll('.tab');
+const panels = { '2d': document.getElementById('panel-2d'), '3d': document.getElementById('panel-3d') };
+const legend = document.getElementById('legend');
+function showTab(name, updateHash) {
+  if (name !== '2d' && name !== '3d') name = '2d';
+  tabs.forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+  panels['2d'].hidden = name !== '2d';
+  panels['3d'].hidden = name !== '3d';
+  legend.hidden = name !== '2d';
+  if (updateHash) history.replaceState(null, '', '#' + name);
+  window.dispatchEvent(new CustomEvent('tabchange', { detail: name }));
+}
+tabs.forEach(t => t.addEventListener('click', () => showTab(t.dataset.tab, true)));
+window.addEventListener('hashchange', () => showTab(location.hash.replace('#', ''), false));
+showTab(location.hash.replace('#', '') || '2d', false);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ------------------------------------------------------------------
+ * 1) 자세 데이터
+ *  - 각도 단위는 도(°). 관절 값은 [x, y, z] 세 축 회전이다. 빈 칸은 0.
+ *  - x 회전이 굽힘·폄(앞뒤)이다. 사람이 바라보는 쪽은 +Z.
+ *  - root.p: 골반 중심 위치(미터). root.r: 몸 전체 회전(도, 순서 YXZ).
+ *      서 있는 자세 r = [0, 90, 0] (얼굴이 +X, 옆모습으로 보임)
+ *      반듯이 누운 자세 r = [-90, 90, 0] (얼굴이 위)
+ *      엎드린 자세 r = [90, -90, 0] (얼굴이 아래)
+ *      옆으로 누운 자세 r = [0, 0, 90]
+ *  - roller: 폼롤러 위치 p(미터), 축 방향 axis('x' 몸 길이 방향), 길이 len.
+ *  - 값은 시작점이다. 원본 그림과 비교해 맞춰 가며 고친다.
+ * ------------------------------------------------------------------ */
+const POSES = [
+  { no:'01', root:{p:[0,0.52,0], r:[0,90,0]}, roller:{p:[-0.2,0.075,0], axis:'x', len:0.33},
+    j:{ lH:[-85,0,0], lK:[80,0,0], rH:[18,0,0], rK:[0,0,0] } },
+  { no:'02', root:{p:[-0.25,0.2,0], r:[0,90,0]}, roller:{p:[0.45,0.075,0], axis:'x', len:0.33},
+    j:{ sp:[-10,0,0], lS:[25,0,0], rS:[25,0,0], lE:[-5,0,0], rE:[-5,0,0], lH:[-88,0,0], rH:[-88,0,0] } },
+  { no:'03', root:{p:[0,0.45,0], r:[0,90,0]}, roller:{p:[-0.6,0.075,0], axis:'x', len:0.33},
+    j:{ sp:[80,0,0], lS:[-80,0,0], rS:[-80,0,0], lH:[5,0,0], rH:[-40,0,0], rK:[0,0,0] } },
+  { no:'04', root:{p:[0,0.15,0], r:[0,0,90]}, roller:{p:[0,0.075,0.1], axis:'x', len:0.33},
+    j:{ lH:[0,0,0], rH:[0,0,0] } },
+  { no:'05', root:{p:[0,0.12,0], r:[90,-90,0]}, roller:{p:[-0.2,0.075,0], axis:'x', len:0.33},
+    j:{ lS:[-70,0,0], rS:[-70,0,0], lE:[-20,0,0], rE:[-20,0,0] } },
+  { no:'06', root:{p:[0.1,0.2,0], r:[90,-90,0]}, roller:{p:[0.05,0.075,0], axis:'x', len:0.6},
+    j:{ sp:[-30,0,0], lS:[-40,0,0], rS:[-40,0,0] } },
+  { no:'07', root:{p:[0,0.2,0], r:[0,90,0]}, roller:{p:[0.4,0.075,0], axis:'x', len:0.33},
+    j:{ lH:[-90,0,0], lK:[90,0,0], rH:[-90,0,0], rK:[90,0,0], rS:[-170,0,0], lS:[-30,0,0] } },
+  { no:'08', root:{p:[0,0.27,0], r:[-90,90,0]}, roller:{p:[0,0.075,0], axis:'x', len:0.6},
+    j:{ lS:[-170,0,0], rS:[-170,0,0] } },
+  { no:'09', root:{p:[0,0.27,0], r:[-90,90,0]}, roller:{p:[0,0.075,0], axis:'x', len:0.6},
+    j:{ lH:[-90,0,0], rH:[-90,0,0] } },
+  { no:'10', root:{p:[0,0.12,0], r:[-90,90,0]}, roller:{p:[0.45,0.075,0.1], axis:'x', len:0.33},
+    j:{ lH:[-60,0,0], lK:[90,0,0] } },
+  { no:'11', root:{p:[0,0.5,0], r:[0,90,0]}, roller:{p:[0.5,0.075,0], axis:'z', len:0.33},
+    j:{ sp:[40,0,0], lS:[-90,0,0], rS:[-90,0,0], lH:[-90,0,0], lK:[90,0,0], rH:[-90,0,0], rK:[90,0,0] } },
+  { no:'12', root:{p:[-0.15,0.27,0], r:[-90,90,0]}, roller:{p:[-0.15,0.075,0], axis:'x', len:0.6},
+    j:{ lH:[-60,0,0], lK:[70,0,0], rH:[30,0,0], rK:[20,0,0] } },
+  { no:'13', root:{p:[0.1,0.27,0], r:[-90,90,0]}, roller:{p:[0.1,0.075,0], axis:'x', len:0.6},
+    j:{ lS:[-160,0,0], rS:[-160,0,0], lH:[-60,0,0], lK:[60,0,0], rH:[-60,0,0], rK:[60,0,0] } },
+  { no:'14', root:{p:[0.15,0.3,0], r:[-90,90,0]}, roller:{p:[-0.35,0.075,0], axis:'x', len:0.33},
+    j:{ lH:[-40,0,0], lK:[40,0,0], rH:[-40,0,0], rK:[40,0,0], lS:[-30,0,0], rS:[-30,0,0] } },
+  { no:'15', root:{p:[0,0.15,0], r:[0,0,90]}, roller:{p:[0.05,0.2,0.2], axis:'x', len:0.33},
+    j:{ rS:[-90,0,0], rE:[0,0,0], lS:[0,0,0] } }
+];
+
+/* ------------------------------------------------------------------
+ * 2) 인체 뼈대 (계층 구조)
+ *  골반 > 척추 > 목 > 머리, 어깨 > 팔꿈치 > 손목, 엉덩이 > 무릎 > 발목
+ *  겉은 원기둥과 구를 이어 붙인 매끈한 형태다.
+ * ------------------------------------------------------------------ */
+const C = {
+  skin:0xf0cdb4, hair:0x2a2220, top:0xd8d3ca, legging:0x2e3138, roller:0xfff4b9, line:0x141414
+};
+const mat = (c, rough=0.62) => new THREE.MeshStandardMaterial({ color:c, roughness:rough, metalness:0 });
+
+function tube(parent, r0, r1, len, m) {       // 관절 위치에서 아래로 뻗는 가지
+  const g = new THREE.Group(); parent.add(g);
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, len, 24), m);
+  body.position.y = -len/2; body.castShadow = true; g.add(body);
+  const a = new THREE.Mesh(new THREE.SphereGeometry(r0, 24, 16), m); a.castShadow = true; g.add(a);
+  const b = new THREE.Mesh(new THREE.SphereGeometry(r1, 24, 16), m); b.position.y = -len; b.castShadow = true; g.add(b);
+  return g;
+}
+function joint(parent, x, y, z) {
+  const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g;
+}
+function buildRig() {
+  const skin = mat(C.skin), hair = mat(C.hair, 0.5), top = mat(C.top, 0.7), leg = mat(C.legging, 0.55);
+  const root = new THREE.Group(); root.rotation.order = 'YXZ';
+
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), leg);
+  pelvis.scale.set(0.17, 0.12, 0.13); pelvis.castShadow = true; root.add(pelvis);
+
+  // 척추 (허리 마디 하나, 가슴 마디 하나)
+  const spine = joint(root, 0, 0.04, 0);
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.16, 32), leg);
+  waist.position.y = 0.08; waist.castShadow = true; spine.add(waist);
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.26, 32), top);
+  chest.position.y = 0.29; chest.scale.z = 0.85; chest.castShadow = true; spine.add(chest);
+  const bust = new THREE.Mesh(new THREE.SphereGeometry(0.075, 24, 16), top);
+  bust.position.set(0, 0.33, 0.1); bust.scale.set(1, 0.8, 0.8); bust.castShadow = true; spine.add(bust);
+  const bust2 = bust.clone(); bust2.position.x = -bust.position.x; spine.add(bust2);
+
+  // 목, 머리
+  const neck = joint(spine, 0, 0.42, 0);
+  const nk = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.12, 20), skin);
+  nk.position.y = 0.06; nk.castShadow = true; neck.add(nk);
+  const head = joint(neck, 0, 0.13, 0);
+  const face = new THREE.Mesh(new THREE.SphereGeometry(0.105, 32, 24), skin);
+  face.scale.set(0.92, 1.1, 1.0); face.position.set(0, 0.09, 0.01); face.castShadow = true; head.add(face);
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.115, 32, 24), hair);
+  hairCap.scale.set(1.0, 0.92, 1.02); hairCap.position.set(0, 0.11, -0.012); hairCap.castShadow = true; head.add(hairCap);
+  const bun = new THREE.Mesh(new THREE.SphereGeometry(0.055, 24, 16), hair);
+  bun.position.set(0, 0.2, -0.07); bun.castShadow = true; head.add(bun);
+  // 얼굴 최소 표현: 콧등 점은 생략, 턱 라인은 모양으로 처리
+
+  // 팔 (어깨 > 팔꿈치 > 손목)
+  const arm = (side) => {
+    const s = side;
+    const sh = joint(spine, 0.185*s, 0.36, 0);
+    tube(sh, 0.05, 0.04, 0.28, skin);
+    const el = joint(sh, 0, -0.28, 0);
+    tube(el, 0.042, 0.032, 0.24, skin);
+    const wr = joint(el, 0, -0.24, 0);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.04, 20, 14), skin);
+    hand.scale.set(0.8, 1.6, 0.6); hand.position.y = -0.06; hand.castShadow = true; wr.add(hand);
+    return { sh, el, wr };
+  };
+  const L = arm(1), R = arm(-1);
+
+  // 다리 (엉덩이 > 무릎 > 발목), 레깅스 색
+  const leg_ = (side) => {
+    const hp = joint(root, 0.1*side, -0.04, 0);
+    tube(hp, 0.085, 0.058, 0.42, leg);
+    const kn = joint(hp, 0, -0.42, 0);
+    tube(kn, 0.056, 0.04, 0.40, leg);
+    const an = joint(kn, 0, -0.40, 0);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.06, 0.24), skin);
+    foot.position.set(0, -0.03, 0.07); foot.castShadow = true; an.add(foot);
+    return { hp, kn, an };
+  };
+  const LL = leg_(1), RL = leg_(-1);
+
+  return { root, spine, neck, head,
+    lS:L.sh, lE:L.el, lW:L.wr, rS:R.sh, rE:R.el, rW:R.wr,
+    lH:LL.hp, lK:LL.kn, lA:LL.an, rH:RL.hp, rK:RL.kn, rA:RL.an };
+}
+
+// 자세 적용: 현재 각도를 목표 각도로 부드럽게 옮긴다
+const DEG = Math.PI/180;
+const JOINT_KEYS = ['spine','neck','head','lS','rS','lE','rE','lH','rH','lK','rK','lA','rA'];
+function rigMap(rig) {
+  return { spine:rig.spine, neck:rig.neck, head:rig.head, lS:rig.lS, rS:rig.rS, lE:rig.lE, rE:rig.rE,
+    lH:rig.lH, rH:rig.rH, lK:rig.lK, rK:rig.rK, lA:rig.lA, rA:rig.rA };
+}
+// 데이터에서 짧게 쓴 이름(sp)을 뼈대 이름(spine)으로 바꾼다
+function alias(k) { return k === 'sp' ? 'spine' : k; }
+function poseTargets(p) {
+  const t = {};
+  JOINT_KEYS.forEach(k => { t[k] = [0,0,0]; });
+  Object.entries(p.j).forEach(([k, v]) => { t[alias(k)] = [v[0]||0, v[1]||0, v[2]||0]; });
+  // 팔꿈치·무릎은 한쪽 방향으로만 굽는다(값 그대로 사용)
+  return t;
+}
+function applyCurrent(rig, cur) {
+  const map = rigMap(rig);
+  Object.keys(cur.j).forEach(k => {
+    if (!map[k]) return;
+    map[k].rotation.set(cur.j[k][0]*DEG, cur.j[k][1]*DEG, cur.j[k][2]*DEG);
+  });
+  rig.root.position.set(...cur.rootP);
+  rig.root.rotation.set(cur.rootR[0]*DEG, cur.rootR[1]*DEG, cur.rootR[2]*DEG);
+}
+function makeCurrent(p) {
+  const j = {};
+  JOINT_KEYS.forEach(k => { j[k] = [0,0,0]; });
+  Object.entries(p.j).forEach(([k, v]) => { j[alias(k)] = [v[0]||0, v[1]||0, v[2]||0]; });
+  return { j, rootP: p.root.p.slice(), rootR: p.root.r.slice() };
+}
+function lerpCur(cur, tgt) {
+  const k = 0.12;
+  const pt = tgt.j;
+  Object.keys(pt).forEach(key => {
+    for (let i=0;i<3;i++) cur.j[key][i] += (pt[key][i]-cur.j[key][i])*k;
+  });
+  for (let i=0;i<3;i++) {
+    cur.rootP[i] += (tgt.rootP[i]-cur.rootP[i])*k;
+    cur.rootR[i] += (tgt.rootR[i]-cur.rootR[i])*k;
+  }
+}
+
+/* ------------------------------------------------------------------
+ * 3) 장면 · 롤러 · 조명 · 렌더 루프 (보일 때만 그린다)
+ * ------------------------------------------------------------------ */
+let renderer, scene, camera, controls, rig, roller, currentPose, targetPose, raf = 0, idx = 0, ready = false;
+const stageEl = document.getElementById('stage');
+
+function setRoller(r) {
+  if (!roller) return;
+  roller.position.set(...r.p);
+  roller.rotation.set(0, 0, 0);
+  if (r.axis === 'x') roller.rotation.z = Math.PI/2;
+  if (r.axis === 'z') roller.rotation.x = Math.PI/2;
+  roller.scale.set(1, r.len/0.33, 1);
+}
+
+function initScene() {
+  const canvas = document.createElement('canvas');
+  stageEl.prepend(canvas);
+  renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xfefefe);
+
+  camera = new THREE.PerspectiveCamera(32, 1, 0.05, 50);
+  camera.position.set(0.0, 0.9, 3.6);
+
+  controls = new OrbitControls(camera, canvas);
+  controls.target.set(0, 0.3, 0);
+  controls.enableDamping = true;
+  controls.minDistance = 1.2; controls.maxDistance = 7;
+  controls.maxPolarAngle = Math.PI*0.52;
+  controls.update();
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d9d9, 1.35));
+  const key = new THREE.DirectionalLight(0xffffff, 1.6);
+  key.position.set(2.2, 4.0, 3.0);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.left = -2; key.shadow.camera.right = 2;
+  key.shadow.camera.top = 2;  key.shadow.camera.bottom = -2;
+  key.shadow.radius = 6; key.shadow.bias = -0.0008;
+  scene.add(key);
+
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64),
+    new THREE.MeshStandardMaterial({ color:0xf4f4f2, roughness:1 }));
+  floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+
+  rig = buildRig();
+  scene.add(rig.root);
+
+  const rollerGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.33, 40);
+  const rollerMat = new THREE.MeshStandardMaterial({ color:C.roller, roughness:0.55 });
+  roller = new THREE.Mesh(rollerGeo, rollerMat);
+  roller.castShadow = true; roller.receiveShadow = true;
+  scene.add(roller);
+
+  resize();
+  new ResizeObserver(resize).observe(stageEl);
+  ready = true;
+}
+
+function resize() {
+  if (!renderer) return;
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+
+function setPoseIndex(i) {
+  idx = i;
+  const p = POSES[i];
+  targetPose = poseTargets(p);
+  if (!currentPose) currentPose = makeCurrent(p);
+  setRoller(p.roller);
+  const m = MOVES[i];
+  document.getElementById('v3-eff').textContent = m.eff;
+  document.getElementById('v3-title').textContent = `${m.no}. ${m.name}`;
+  document.getElementById('v3-how').textContent = m.how;
+  document.querySelectorAll('#pick button').forEach((b, k) => b.setAttribute('aria-current', String(k === i)));
+  if (!raf) loop();
+}
+
+function loop() {
+  raf = requestAnimationFrame(loop);
+  // 목표 자세를 향해 부드럽게 옮긴다
+  const tgt = { j:targetPose, rootP:POSES[idx].root.p, rootR:POSES[idx].root.r };
+  lerpCur(currentPose, tgt);
+  applyCurrent(rig, currentPose);
+  controls.update();
+  renderer.render(scene, camera);
+}
+function stopLoop() { cancelAnimationFrame(raf); raf = 0; }
+
+// 3D 목록 만들기: 2D 카드와 같은 순서·부위 필터
+const pick = document.getElementById('pick');
+pick.innerHTML = MOVES.map((m, i) =>
+  `<li data-cat="${m.cat}"><button type="button" data-i="${i}" aria-current="${i===0}"><b>${m.no}</b>${m.name}</button></li>`
+).join('');
+pick.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  setPoseIndex(Number(b.dataset.i));
+});
+// 부위 필터는 2D 쪽 칩과 같은 버튼을 쓴다
+document.getElementById('chips').addEventListener('click', e => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  const cat = b.dataset.cat;
+  const ok = cat === 'all' ? () => true : (m) => m.cat === cat;
+  const firstIdx = MOVES.findIndex(ok);
+  // 3D 탭에서 칩을 누르면 선택도 필터 첫 동작으로 옮긴다
+  if (document.getElementById('panel-3d').hidden === false && firstIdx >= 0 && !ok(MOVES[idx])) setPoseIndex(firstIdx);
+});
+
+// 탭 전환: 3D가 보일 때만 그린다
+function onTab(name) {
+  if (name !== '3d') { stopLoop(); return; }
+  try {
+    if (!ready) initScene();
+  } catch (err) {
+    document.getElementById('stage-fallback').hidden = false;
+    console.error(err);
+    return;
+  }
+  if (!currentPose) setPoseIndex(0);
+  else if (!raf) { loop(); setPoseIndex(idx); }
+}
+window.addEventListener('tabchange', e => onTab(e.detail));
+onTab((location.hash || '').replace('#', '') === '3d' ? '3d' : '2d');
 </script>
 </body>
 </html>
